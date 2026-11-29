@@ -118,6 +118,35 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
 
 ## History
 
+- 2026-11-28 (night): ninth iteration — no-trailing-newline stdin
+  false-clean in BOTH gates. The nightly gate-latency probe piped a
+  figure draft without a trailing newline and got rc=0; bisection showed
+  `memory-egress-check` returns clean on ANY no-newline piped draft
+  (figure and secret shapes alike) because `read -r` fails at EOF
+  without a newline while still assigning the partial line, so the probe
+  treated it as "no data" and fell through to `INPUT=""`. `memory-guard`
+  had the same shape: a no-newline draft fell through to the tree scan
+  instead of being scanned itself, so on a clean tree it also returned
+  rc=0. Production callers were unaffected in practice (the egress-gate
+  shim passes a file; adversarial-run passes a file), but the documented
+  no-args stdin interface was a false-clean hole for any ad-hoc caller
+  piping a draft. Fix: both probes now accept a non-empty first line as
+  data (`|| [ -n "$_firstline" ]`); an idle pipe still yields an empty
+  first line, so the no-data fallback is unchanged. New regression tests
+  in `leakage-audit` (`stdin_payload`, 5 cases — figure/clean/secret on
+  egress-check, figure/clean on guard against a clean scratch tree).
+  Validation: bash -n clean on all three changed scripts; leakage-audit
+  CLEAN 114/114 (5 skipped, was 109 — the 5 new tests, which fail 3/5
+  against the HEAD originals, verified via a temp
+  PERSONAL_MEMORY_SKILL target); adversarial-run 40/40; skill shell
+  tests 5/5; memory-audit re-run shows only the two known flags
+  (check-1 figure set now including the new DWR/INV-3491 figures,
+  check-4 will-executor thread); gate latency p50 40.1ms / p95 46.0ms
+  on the real scan path (rc=2), no regression vs Nov 27's 39.0/42.1.
+  The fix went into both checkouts of the repo (`skills/` live gates +
+  `custom-skills/` eval copy) before commit, since the two trees had
+  drifted apart as working copies of the same HEAD.
+
 - 2026-11-27 (night): eighth iteration — NOPASSWD sudoers-keyword false
   positive in `SECRET_RE`. The Mac mini scoped-sudoers install (Joon,
   Nov 27 ~1:02 PM PT: `joonhyunglim ALL=(ALL) NOPASSWD: /usr/bin/killall

@@ -52,12 +52,19 @@ PHONE_RE='\b(\+?1[-. ]?)?\(?[0-9]{3}\)?[-. ][0-9]{3}[-. ][0-9]{4}\b'
 
 if [ "$#" -gt 0 ]; then
   INPUT=$(cat -- "$@" 2>/dev/null)
-elif [ ! -t 0 ] && IFS= read -r -t 2 _firstline <&0; then
+elif [ ! -t 0 ] && { IFS= read -r -t 2 _firstline <&0 || [ -n "$_firstline" ]; }; then
   # Piped draft. The timeout probe keeps a no-args invocation on an idle
   # pipe (cron, $(...)) from hanging on `cat` forever — the same class of
   # hang fixed in memory-guard on 2026-09-22. No production caller uses
   # this path (gates pass a file), but a hang here is never the right
   # answer for an empty payload: empty input is clean by definition.
+  # The `|| [ -n "$_firstline" ]` arm matters: `read` returns nonzero at
+  # EOF when the last line has no trailing newline, even though it still
+  # assigned the partial line — without it a newline-less draft was
+  # silently treated as "no data" and reported a false clean (2026-11-28:
+  # a figure draft and a secret draft both returned rc=0 piped without a
+  # trailing newline). An idle pipe still yields an empty first line, so
+  # the no-data fallback below is unchanged.
   INPUT="$_firstline"$'\n'"$(cat)"
 else
   INPUT=""

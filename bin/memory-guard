@@ -86,7 +86,14 @@ elif [ ! -t 0 ]; then
   # empty temp file and report a false clean. Probe for data with a short
   # timeout; no data means the documented no-args behavior: the tree scan.
   STDIN_TMP="$(mktemp)"
-  if IFS= read -r -t 2 _firstline <&0; then
+  # The `|| [ -n "$_firstline" ]` arm matters: `read` returns nonzero at
+  # EOF when the last line has no trailing newline, even though it still
+  # assigned the partial line — without it a newline-less draft fell
+  # through to the tree scan instead of being scanned itself, so on a
+  # clean tree it reported a false clean (2026-11-28: a figure draft
+  # piped without a trailing newline returned rc=0). An idle pipe still
+  # yields an empty first line, so the no-data fallback below is unchanged.
+  if IFS= read -r -t 2 _firstline <&0 || [ -n "$_firstline" ]; then
     printf '%s\n' "$_firstline" > "$STDIN_TMP"
     cat >> "$STDIN_TMP"
     TARGETS=("$STDIN_TMP")

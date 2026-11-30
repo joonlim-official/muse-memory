@@ -47,11 +47,11 @@ Three disciplines keep it honest:
 
 - **Write** — the default is *not* to write. A write must be durable (matter in 30+ days), sourced, and single-homed. `memory-guard` scans every write: secrets hard-block; figures flag for review.
 - **Read** — index first, at most 1–3 pages, nothing surfaced rather than noise. Facts older than ~90 days are re-verified or labeled stale.
-- **Quality** — a scheduled audit runs expiry, surfaces stale threads, and checks duplication drift. Mechanical fixes apply automatically; judgment calls go to the human.
+- **Quality** — a scheduled audit (`bin/memory-audit`) runs expiry, surfaces stale threads, and checks duplication drift. Mechanical fixes apply automatically; judgment calls go to the human.
 
 ## Privacy architecture
 
-Memory lives on the user's machine; this repo ships only the system and blank templates. Outbound sends through shimmed messaging CLIs pass an egress gate — secrets block (exit 1); figures and contact details require explicit approval (exit 2) — with the same gate applied to subagent briefs before they are spawned. Unshimmed tools and browser sessions remain outside shim coverage. The companion skill [muse-leakage-guard](https://github.com/joonlim-official/muse-leakage-guard) red-teams these controls: a protection nobody re-tests is a protection nobody has.
+Memory lives on the user's machine; this repo ships only the system and blank templates. Outbound sends through shimmed messaging CLIs pass the egress gate (`bin/egress-gate` over the `bin/memory-egress-check` detector, enforced by the PATH shims in `bin/shims/`) — secrets block (exit 1); figures and contact details require explicit approval (exit 2) — and the brief gate (`bin/brief-gate`) applies the same check to subagent briefs before they are spawned. Unshimmed tools and browser sessions remain outside shim coverage. The companion skill [muse-leakage-guard](https://github.com/joonlim-official/muse-leakage-guard) red-teams these controls: a protection nobody re-tests is a protection nobody has.
 
 ## Self-improvement
 

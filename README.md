@@ -16,7 +16,7 @@ Chat transcripts are a junk drawer. Vector stores are a black box. This is the t
 
 **Stale items expire on their own.** Entries carry `valid_until` dates. The scheduled audit expires what has passed and closes the thread. Nobody has to remember to clean up.
 
-**Secrets are stopped at the write.** `memory-guard` scans every write before it lands: matched secret patterns hard-block — an API key pasted into chat never reaches a file — and financial figures flag for human review, never silently kept, never auto-deleted.
+**Secrets are stopped at the write.** The write discipline runs `memory-guard` before content lands: matched secret patterns hard-block and financial figures flag for human review, never silently kept, never auto-deleted. This is a discipline the operating agent follows (backed by the scheduled audit re-scanning the tree), not a filesystem hook — a write that bypasses the agent bypasses the guard.
 
 ## Architecture
 
@@ -47,7 +47,7 @@ Full design, including what is proven and what is not: [ARCHITECTURE.md](ARCHITE
 
 Three disciplines keep it honest:
 
-- **Write** — the default is *not* to write. A write must be durable (matter in 30+ days), sourced, and single-homed. `memory-guard` scans every write: secrets hard-block; figures flag for review.
+- **Write** — the default is *not* to write. A write must be durable (matter in 30+ days), sourced, and single-homed. the write path runs `memory-guard` first: secrets hard-block; figures flag for review.
 - **Read** — index first, at most 1–3 pages, nothing surfaced rather than noise. Facts older than ~90 days are re-verified or labeled stale.
 - **Quality** — a scheduled audit (`bin/memory-audit`) runs expiry, surfaces stale threads, and checks duplication drift. Mechanical fixes apply automatically; judgment calls go to the human.
 
@@ -77,7 +77,7 @@ Fill in `MEMORY.md` and `personalization.md`, then schedule the daily collect jo
 
 ## Measured
 
-As of 2026-12-14: ~5,900 lines across `bin/` + `lib/`, Python 3 standard library only, zero third-party dependencies. The test suite runs **90 checks, all passing, in about five seconds** — 68 notion-sync reconciliation tests, 16 context-graph tests, 6 shell suites (audit, trace rotation, places index, egress gate exit codes) — with no credentials, no network, and no live store; every suite builds fixtures in temp directories. What the suite does not prove is listed in [ARCHITECTURE.md](ARCHITECTURE.md#validation).
+As of 2026-12-14: ~5,900 lines across `bin/` + `lib/`, Python 3 standard library only, zero third-party dependencies in the shipped code (the notion-sync test suite additionally needs `pytest` to run). The test suite runs **91 checks, all passing, in about five seconds** — 68 notion-sync reconciliation tests, 17 context-graph tests, 6 shell suites (audit, trace rotation, places index, egress gate exit codes) — with no credentials, no network, and no live store; every suite builds fixtures in temp directories. What the suite does not prove is listed in [ARCHITECTURE.md](ARCHITECTURE.md#validation).
 
 ## Layout
 

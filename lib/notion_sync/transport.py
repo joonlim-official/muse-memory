@@ -8,7 +8,9 @@ FakeNotionTransport implements the same interface against an in-memory
 page tree and is what the test suite uses — no credentials required.
 
 Parity contract (both classes, maintained by hand — keep in sync):
-  get_page(page_id)          -> page dict; NotFound when missing/trashed
+  get_page(page_id)          -> page dict (archived=True when trashed;
+                               the engine checks that flag itself);
+                               NotFound only when missing
   page_title(page)           -> title string ("" when unreadable)
   create_page(parent, title) -> new page id
   archive_page(page_id)      -> None (page trashed, children kept)
@@ -298,7 +300,8 @@ class NotionTransport:
 
     # -- pages ----------------------------------------------------------
     def get_page(self, page_id):
-        """Return page object; raises NotFound when trashed/missing."""
+        """Return page object (archived flag set when trashed); raises
+        NotFound only when the page does not exist."""
         return self._request("GET", f"/v1/pages/{page_id}")
 
     def page_title(self, page):

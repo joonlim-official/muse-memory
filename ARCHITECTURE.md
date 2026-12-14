@@ -63,16 +63,21 @@ host agent, not by code in this repo.
 The repo ships the system and blank templates only — never memory
 content. Two gates guard the boundary:
 
-- **Write side:** `bin/memory-guard` scans content before it lands.
-  Secret-shaped patterns hard-block; financial figures flag for human
-  review. Nothing is silently kept, nothing auto-deleted.
+- **Write side:** the write discipline runs `bin/memory-guard` before
+  content lands; secret-shaped patterns hard-block and financial
+  figures flag for human review. This is agent discipline plus a
+  scheduled audit re-scan, not a filesystem hook: a write that bypasses
+  the agent bypasses the guard. Nothing is silently kept, nothing
+  auto-deleted.
 - **Send side:** outbound messages through shimmed CLIs (`bin/shims/`
   on `PATH`) pass `bin/egress-gate` over the `bin/memory-egress-check`
   detector. Exit 1 blocks (secrets, ID-shaped numbers); exit 2 requires
   explicit human approval (figures, contact details, denylisted terms);
   exit 0 sends. `bin/brief-gate` applies the same check to subagent
   task briefs before they are spawned, so delegated agents receive
-  task context only. Every gate decision is logged.
+  task context only. Gate decisions are appended to an audit log;
+  usage errors exit before logging, and a log-write failure does not
+  change the verdict.
 
 Coverage is exactly what it says: shimmed tools are gated; unshimmed
 tools and browser sessions are outside shim coverage. The companion
@@ -98,9 +103,12 @@ interface but is not exercised by the test suite.
 A local SQLite + FTS5 graph that can assemble context across signal
 streams — timeline places, memory pages, voice notes, email, chat,
 purchases, photo events, calendar events — into one queryable index.
-Embeddings are cached by content hash; the default backend is a
-zero-dependency local hashed vector, with an optional cloud embedding
-API backend when a key is configured. Honest scope: the graph is
+Embeddings are cached by content hash. Backend selection defaults to
+`auto`: a zero-dependency local hashed vector, switching to the cloud
+embedding API automatically when `GEMINI_API_KEY` is present in the
+environment — so on a machine where that key is exported for other
+tools, embedding and semantic query send node text to the cloud unless
+`--backend local` is passed explicitly. Honest scope: the graph is
 covered by synthetic tests (eight-source assembly, secret refusal,
 merge/hop/limit semantics, semantic fallback with the local backend).
 The `memory-graph` CLI itself and the cloud embedding backend have no
@@ -111,24 +119,24 @@ component, not a proven production pipeline.
 ## Locality, scoped
 
 The core system is local: plain files, `bash` + `git` + Python 3
-standard library, no third-party packages, no network. Two optional
-paths leave the machine, both explicit opt-ins: Notion sync (above),
-and whichever cloud model the host agent itself runs on — the memory
-files are read into that model's context when the assistant answers,
-which is true of any assistant memory. The optional cloud embedding
-backend for the context graph is a third, smaller opt-in. Nothing else
+standard library, no third-party packages, no network. Optional paths leave the machine: Notion sync (above, explicit
+opt-in); whichever cloud model the host agent itself runs on — the
+memory files are read into that model's context when the assistant
+answers, which is true of any assistant memory; and the context
+graph's cloud embedding backend, which `auto` selection enables
+whenever `GEMINI_API_KEY` is in the environment (above). Nothing else
 phones home; the tools make no network calls.
 
 ## Validation
 
-The test suite is the contract. As of 2026-12-14 it runs 90 checks,
+The test suite is the contract. As of 2026-12-14 it runs 91 checks,
 all passing, in about five seconds, with no credentials, no network,
 and no live store — every suite builds fixtures in temp directories:
 
 | Suite | Checks | Covers |
 |---|---:|---|
 | `tests/test_notion_sync.py` | 68 | three-way reconciliation, conflicts, rollback, markdown round-trip (fake transport) |
-| `tests/test_context_graph.py` + `test_context_graph_characterization.py` | 16 | graph assembly, merge/hop/limit semantics, secret refusal, semantic fallback |
+| `tests/test_context_graph.py` + `test_context_graph_characterization.py` | 17 | graph assembly, merge/hop/limit semantics, secret refusal, semantic fallback |
 | 6 shell suites (`tests/test_*.sh`) | 6 | audit heal/router/stale-open, trace rotation, places index, egress gate exit codes 0/1/2 |
 
 The egress characterization suite pins the gate contract on synthetic
@@ -139,6 +147,9 @@ against expected homes; semantic retrieval quality is evaluated
 qualitatively by the operating agent, not by a test here.
 
 What the suite does **not** prove, stated plainly: the real Notion API
-transport, the `memory-graph` CLI, the cloud embedding backend, and
-end-to-end behavior on any specific user's live store. Those are
+transport, the `memory-graph` CLI, the cloud embedding backend, the
+shims' and `brief-gate`'s argument parsing (the suite pins the detector,
+wrapper, and guard, not the enforcement points' flag handling), and
+end-to-end behavior on any specific user's live store. Running the
+notion-sync suite needs `pytest`; the shipped code is stdlib-only. Those are
 deployment properties, verified in operation or not at all.

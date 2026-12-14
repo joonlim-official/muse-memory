@@ -112,6 +112,7 @@ class ContextGraph:
         self._init_schema()
 
     def close(self) -> None:
+        """Close the SQLite connection (context-manager exit calls this)."""
         self.conn.close()
 
     def __enter__(self) -> "ContextGraph":
@@ -194,6 +195,14 @@ class ContextGraph:
         ref_path: str = "",
         metadata: dict[str, object] | None = None,
     ) -> str:
+        """Insert or merge a node; returns node_id.
+
+        Merge rule: empty summary/aliases/timestamp/ref_path keep the
+        stored values, so partial re-ingests never erase richer data;
+        title/source/metadata always update. The FTS row is rewritten
+        from the incoming values. Secret/balance-shaped payloads are
+        refused with ValueError before anything is written.
+        """
         if node_type not in NODE_TYPES:
             raise ValueError(f"Unsupported node_type: {node_type!r}")
         _check_safe(f"{title}\n{summary}\n{aliases}\n{json.dumps(metadata or {})}")
@@ -234,6 +243,7 @@ class ContextGraph:
         source: str = "manual",
         metadata: dict[str, object] | None = None,
     ) -> None:
+        """Insert or merge an edge (weight keeps the max, never decays)."""
         if relation not in EDGE_RELATIONS:
             raise ValueError(f"Unsupported edge relation: {relation!r}")
         now = _now_iso()
@@ -252,6 +262,7 @@ class ContextGraph:
         )
 
     def record_ingest(self, source: str, nodes_n: int, edges_n: int) -> None:
+        """Append an ingest_runs audit row and commit."""
         self.conn.execute(
             "INSERT INTO ingest_runs (source, nodes_upserted, edges_upserted, ran_at) VALUES (?, ?, ?, ?)",
             (source, nodes_n, edges_n, _now_iso()),
@@ -499,6 +510,33 @@ class ContextGraph:
     ) -> dict[str, object]:
         """Assemble holistic topic context across all connected signal sources (lexical first, semantic fallback)."""
         q_clean = query.strip()
+        anchors, anchor_meta = self._find_anchors(
+            q_clean, semantic_fallback=semantic_fallback, min_sim=min_sim)
+        if not anchors:
+            return {"query": q_clean, "anchors": [], "by_type": {}, "total_connected": 0}
+        visited = self._expand_hops(anchors, hops)
+        return {
+            "query": q_clean,
+            "anchors": [
+                {
+                    "id": str(r["id"]),
+                    "node_type": str(r["node_type"]),
+                    "title": str(r["title"]),
+                    **anchor_meta.get(str(r["id"]), {}),
+                }
+                for r in anchors
+            ],
+            "by_type": self._assemble_by_type(visited, limit),
+            "total_connected": len(visited),
+        }
+
+    def _find_anchors(
+        self, q_clean: str, semantic_fallback: bool, min_sim: float
+    ) -> tuple[list[sqlite3.Row], dict[str, dict[str, object]]]:
+        """Anchor selection, in strict order: exact id/slug/title, then
+        FTS5, then semantic embedding fallback. Each stage runs only
+        when the previous found nothing, so matched_by is unambiguous.
+        """
         anchors: list[sqlite3.Row] = []
         anchor_meta: dict[str, dict[str, object]] = {}
 
@@ -533,9 +571,14 @@ class ContextGraph:
                 anchors.append(r)
                 anchor_meta[str(r["id"])] = {"matched_by": "semantic", "similarity": sim}
 
-        if not anchors:
-            return {"query": q_clean, "anchors": [], "by_type": {}, "total_connected": 0}
+        return anchors, anchor_meta
 
+    def _expand_hops(self, anchors: list[sqlite3.Row], hops: int) -> dict[str, int]:
+        """Breadth-first expansion from anchors; returns {node_id: hop}.
+
+        Edges are traversed undirected. hops clamps to [1, 3]: deeper
+        walks pull in most of the graph and stop being "context".
+        """
         visited: dict[str, int] = {str(r["id"]): 0 for r in anchors}
         frontier = set(visited.keys())
 
@@ -555,6 +598,14 @@ class ContextGraph:
                         next_frontier.add(cand)
             frontier = next_frontier
 
+        return visited
+
+    def _assemble_by_type(
+        self, visited: dict[str, int], limit: int
+    ) -> dict[str, list[dict[str, object]]]:
+        """Group visited nodes by type, nearest/earliest first, capped
+        at limit per type (total_connected still counts all visited).
+        """
         all_ids = list(visited.keys())
         placeholders = ",".join("?" for _ in all_ids)
         node_rows = self.conn.execute(f"SELECT * FROM nodes WHERE id IN ({placeholders})", all_ids).fetchall()
@@ -577,22 +628,10 @@ class ContextGraph:
             items.sort(key=lambda x: (int(x["hop"]), str(x["timestamp"]) == "", str(x["timestamp"])), reverse=False)
             by_type[ntype] = items[:limit]
 
-        return {
-            "query": q_clean,
-            "anchors": [
-                {
-                    "id": str(r["id"]),
-                    "node_type": str(r["node_type"]),
-                    "title": str(r["title"]),
-                    **anchor_meta.get(str(r["id"]), {}),
-                }
-                for r in anchors
-            ],
-            "by_type": by_type,
-            "total_connected": len(visited),
-        }
+        return by_type
 
     def stats(self) -> dict[str, object]:
+        """Node/edge totals broken down by type and relation."""
         by_type = {
             str(r["node_type"]): int(r["c"])
             for r in self.conn.execute("SELECT node_type, COUNT(*) AS c FROM nodes GROUP BY node_type ORDER BY c DESC")

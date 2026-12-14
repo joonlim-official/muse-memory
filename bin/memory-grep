@@ -63,6 +63,8 @@ fi
 # One search pass over a target group. $1 = per-file match cap for the
 # group (0 = uncapped). Output is sorted so each tier is deterministic
 # run-to-run (rg's parallel traversal order is nondeterministic; an
+# rg context separators ('--') are stripped before sorting — they sort
+# ahead of every path and would eat the head cap (found 2026-12-13).
 # unsorted head -80 could drop different lines on identical input — root
 # cause of the 2026-09-20 "Taekwon Kids" flaky miss, diagnosed 2026-09-23).
 run_group() {
@@ -80,7 +82,7 @@ run_group() {
     else
       grep -r -n -i -C "$CTX" "$PATTERN" "$@" 2>/dev/null
     fi
-  fi | LC_ALL=C sort
+  fi | grep -v '^--$' | LC_ALL=C sort
 }
 
 CURATED=(

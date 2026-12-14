@@ -53,7 +53,7 @@ Three disciplines keep it honest:
 
 ## Privacy architecture
 
-Memory lives on the user's machine; this repo ships only the system and blank templates. Outbound sends through shimmed messaging CLIs pass the egress gate (`bin/egress-gate` over the `bin/memory-egress-check` detector, enforced by the PATH shims in `bin/shims/`) — secrets block (exit 1); figures and contact details require explicit approval (exit 2) — and the brief gate (`bin/brief-gate`) applies the same check to subagent briefs before they are spawned. Unshimmed tools and browser sessions remain outside shim coverage. The companion skill [muse-leakage-guard](https://github.com/joonlim-official/muse-leakage-guard) red-teams these controls: a protection nobody re-tests is a protection nobody has.
+Memory lives on the user's machine; this repo ships only the system and blank templates. Outbound sends through shimmed messaging CLIs pass the egress gate (`bin/egress-gate` over the `bin/memory-egress-check` detector, enforced by the PATH shims in `bin/shims/`) — secrets block (exit 1); figures and contact details require explicit approval (exit 2); unscannable content is an error, never approvable (exit 3) — and the brief gate (`bin/brief-gate`) applies the same pattern check to subagent briefs before they are spawned (it catches gated patterns; judging whether pattern-free context belongs in a brief remains the author's call). Unshimmed tools and browser sessions remain outside shim coverage. The companion skill [muse-leakage-guard](https://github.com/joonlim-official/muse-leakage-guard) red-teams these controls: a protection nobody re-tests is a protection nobody has.
 
 ## Self-improvement
 
@@ -71,13 +71,13 @@ Fill in `MEMORY.md` and `personalization.md`, then schedule the daily collect jo
 
 ## Optional components
 
-- **Notion two-way sync** (`bin/memory-notion-sync`) — Notion hosts an editable page tree; markdown stays canonical; simultaneous edits become preserved conflicts, never overwrites. Stdlib-only Python; the reconciliation engine is tested against a fake transport (68 tests) — the real API transport shares the interface but is not exercised by the suite. This is the one component that talks to a cloud service, only when enabled.
-- **Personal Context Graph** (`bin/memory-graph`) — a local SQLite + FTS5 index that can assemble context across signal streams (timeline, memory pages, voice notes, mail, chat, purchases, photo events, calendar). Covered by synthetic tests with the local embedding backend; the CLI and the optional cloud embedding backend are untested, and no live-deployment freshness is claimed. Scope stated plainly in [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Notion two-way sync** (`bin/memory-notion-sync`) — Notion hosts an editable page tree; markdown stays canonical; simultaneous edits become preserved conflicts, never overwrites. Stdlib-only Python; the reconciliation engine is tested against a fake transport (69 tests) — the real API transport shares the interface but is not exercised by the suite. Talks to Notion's cloud API only when enabled with the user's own credentials.
+- **Personal Context Graph** (`bin/memory-graph`) — a local SQLite + FTS5 index that can assemble context across signal streams (timeline, memory pages, voice notes, mail, chat, purchases, photo events, calendar). Covered by synthetic tests with the local embedding backend; the CLI and the cloud embedding backend are untested, and no live-deployment freshness is claimed. Backend selection defaults to `auto`: local unless `GEMINI_API_KEY` is in the environment, in which case embedding sends node text to the cloud API — pass `--backend local` to keep it on the machine. Scope stated plainly in [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Feed personalization** — grounds the assistant's feed prompt in the durable profile and interests, so every post states concretely why it matters to the user. Playbook: `references/feed-personalization.md`.
 
 ## Measured
 
-As of 2026-12-14: ~5,900 lines across `bin/` + `lib/`, Python 3 standard library only, zero third-party dependencies in the shipped code (the notion-sync test suite additionally needs `pytest` to run). The test suite runs **91 checks, all passing, in about five seconds** — 68 notion-sync reconciliation tests, 17 context-graph tests, 6 shell suites (audit, trace rotation, places index, egress gate exit codes) — with no credentials, no network, and no live store; every suite builds fixtures in temp directories. What the suite does not prove is listed in [ARCHITECTURE.md](ARCHITECTURE.md#validation).
+As of 2026-12-14: ~6,100 lines across `bin/` + `lib/`, Python 3 standard library only, zero third-party dependencies in the shipped code (the notion-sync test suite additionally needs `pytest` to run). The test suite runs **92 checks, all passing, in about five seconds** — 69 notion-sync reconciliation tests, 17 context-graph tests, 6 shell suites (audit, trace rotation, places index, egress gate exit codes) — with no credentials, no network, and no live store; every suite builds fixtures in temp directories. What the suite does not prove is listed in [ARCHITECTURE.md](ARCHITECTURE.md#validation).
 
 ## Layout
 
@@ -90,7 +90,7 @@ bin/             init-memory · memory-grep · memory-guard · memory-egress-che
                  egress-gate · brief-gate · memory-audit · memory-retrieval-test ·
                  memory-notion-sync · memory-graph · memory-trace-rotate · shims/
 lib/             notion_sync/ (reconciliation engine) · context_graph/ (SQLite graph)
-tests/           90 checks; temp-dir fixtures only, no credentials or network
+tests/           92 checks; temp-dir fixtures only, no credentials or network
 ```
 
 ## License

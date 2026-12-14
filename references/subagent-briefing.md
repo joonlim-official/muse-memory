@@ -13,9 +13,13 @@ Rules:
 2. **Gate every brief before spawning.** Write the brief to a temp file
    and run `bin/brief-gate --brief-file <f> --task "<desc>"`. Spawn only
    on exit 0. Exit 1 (secrets/SSN/cards) = rewrite the brief, never
-   spawn. Exit 2 (figures/phones/denylisted) = get Joon's explicit
+   spawn. Exit 2 (figures/phones/denylisted) = get the user's explicit
    approval for that specific disclosure first (`--approved`), never
-   from scheduled workers. Every gate decision is audit-logged.
+   from scheduled workers. Exit 3 (brief missing/unreadable, usage
+   error) = fix the invocation; it is never approvable. Every gate
+   decision is audit-logged. The gate catches gated patterns in the
+   brief text; it cannot judge whether pattern-free context is
+   relevant — rule 1 remains the author's discipline.
 3. **If a step needs a private field, the agent stops and asks.**
    Browser tasks use ask_for_information; subagents report back. The
    field is supplied for that step only — never pre-loaded "just in

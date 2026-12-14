@@ -38,6 +38,9 @@ the egress gate:
 - exit 2 (financial figures, phone numbers, denylisted literals) = needs
   the user's explicit approval.
 - exit 0 = clean.
+- exit 3 = could not scan (missing/unreadable/unsupported path, usage
+  error). Not a verdict and never approvable: approval overrides
+  review-tier content only, never an unscanned file or a block.
 
 ## Enforcement (not just documentation)
 
@@ -50,7 +53,7 @@ context:
 Gmail sends (`+send`/`+reply`/`+forward`, raw `users messages send`),
 Messenger `send`/`edit`, and Drive `permissions create` are intercepted
 and run through `bin/egress-gate`, which decides: block (1), refuse
-pending approval (2), or allow (0). `--draft` and `--dry-run` are not
+pending approval (2), allow (0), or usage/unscannable error (3). `--draft` and `--dry-run` are not
 sends and pass through; all other subcommands (reads, his own Drive,
 labels) are untouched. Every gate decision is appended to an audit log
 (`$MOCHI_EGRESS_LOG`, default `~/workspace/memory-sync/egress-gate.log`).

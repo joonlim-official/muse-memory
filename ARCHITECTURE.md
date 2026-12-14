@@ -73,11 +73,18 @@ content. Two gates guard the boundary:
   on `PATH`) pass `bin/egress-gate` over the `bin/memory-egress-check`
   detector. Exit 1 blocks (secrets, ID-shaped numbers); exit 2 requires
   explicit human approval (figures, contact details, denylisted terms);
-  exit 0 sends. `bin/brief-gate` applies the same check to subagent
-  task briefs before they are spawned, so delegated agents receive
-  task context only. Gate decisions are appended to an audit log;
-  usage errors exit before logging, and a log-write failure does not
-  change the verdict.
+  exit 0 sends; exit 3 means the content could not be scanned (missing,
+  unreadable, unsupported path, usage error) — not a verdict, and never
+  approvable: approval overrides review-tier content only, never an
+  unscanned file or a block. `bin/brief-gate` applies the same detector
+  to subagent task briefs before they are spawned. That catches gated
+  patterns in a brief; it cannot judge whether pattern-free context is
+  relevant to the task, so need-to-know scoping remains the brief
+  author's discipline and the gate is the pattern backstop, not a
+  relevance filter. Gate decisions are appended to an audit log, one
+  line per decision; usage errors exit before logging, and a log-write
+  failure does not change the verdict. Each of those audit-log
+  properties is pinned by a synthetic assert in the egress suite.
 
 Coverage is exactly what it says: shimmed tools are gated; unshimmed
 tools and browser sessions are outside shim coverage. The companion
@@ -86,18 +93,21 @@ red-teams these controls with synthetic payloads.
 
 ## Optional components
 
-Both are off by default and neither changes the canonical store.
+Both are optional and neither changes the canonical store. Two
+components in this repo can talk to a cloud service — Notion sync and
+the context graph's cloud embedding backend — each scoped below; the
+core store and tools make no network calls.
 
 **Notion two-way sync** (`bin/memory-notion-sync`, `lib/notion_sync/`).
 Notion hosts an editable page tree mirroring the markdown; markdown
 stays canonical. Reconciliation is three-way (base snapshot vs local vs
 remote): one-sided changes propagate, simultaneous edits become
 preserved conflicts that overwrite neither side, and a page deleted in
-Notion never deletes the local file. This is the one component that
-talks to a cloud service, and only when the user enables it with their
-own credentials. The engine is tested against an in-memory fake
-transport (68 tests); the real API transport implements the same
-interface but is not exercised by the test suite.
+Notion never deletes the local file. It talks to Notion's cloud API
+only when the user enables it with their own credentials. The engine
+is tested against an in-memory fake transport (69 tests); the real API
+transport implements the same interface but is not exercised by the
+test suite.
 
 **Personal Context Graph** (`bin/memory-graph`, `lib/context_graph/`).
 A local SQLite + FTS5 graph that can assemble context across signal
@@ -129,27 +139,30 @@ phones home; the tools make no network calls.
 
 ## Validation
 
-The test suite is the contract. As of 2026-12-14 it runs 91 checks,
+The test suite is the contract. As of 2026-12-14 it runs 92 checks,
 all passing, in about five seconds, with no credentials, no network,
 and no live store — every suite builds fixtures in temp directories:
 
 | Suite | Checks | Covers |
 |---|---:|---|
-| `tests/test_notion_sync.py` | 68 | three-way reconciliation, conflicts, rollback, markdown round-trip (fake transport) |
+| `tests/test_notion_sync.py` | 69 | three-way reconciliation, conflicts, rollback, markdown round-trip, guard-error fail-closed (fake transport) |
 | `tests/test_context_graph.py` + `test_context_graph_characterization.py` | 17 | graph assembly, merge/hop/limit semantics, secret refusal, semantic fallback |
-| 6 shell suites (`tests/test_*.sh`) | 6 | audit heal/router/stale-open, trace rotation, places index, egress gate exit codes 0/1/2 |
+| 6 shell suites (`tests/test_*.sh`) | 6 | audit heal/router/stale-open, trace rotation, places index, egress gate exit codes 0/1/2/3 |
 
 The egress characterization suite pins the gate contract on synthetic
 payloads — clean, blocked, review-tier, empty, malformed, and
-no-trailing-newline inputs, including that approval never overrides a
-block. `bin/memory-retrieval-test` separately scores keyword retrieval
+no-trailing-newline inputs; invalid-UTF-8 bytes combined with the
+allowlist/public-pattern filters under a pinned UTF-8 locale;
+process-substitution/FIFO/stdin paths; that approval never overrides
+a block or an unscannable path; the audit-log properties above; and
+the brief-gate contract, including its relevance limit. `bin/memory-retrieval-test` separately scores keyword retrieval
 against expected homes; semantic retrieval quality is evaluated
 qualitatively by the operating agent, not by a test here.
 
 What the suite does **not** prove, stated plainly: the real Notion API
 transport, the `memory-graph` CLI, the cloud embedding backend, the
-shims' and `brief-gate`'s argument parsing (the suite pins the detector,
-wrapper, and guard, not the enforcement points' flag handling), and
-end-to-end behavior on any specific user's live store. Running the
+shims' argument parsing (the suite pins the detector, wrapper, guard,
+and brief-gate, not the shims' flag handling), and end-to-end behavior
+on any specific user's live store. Running the
 notion-sync suite needs `pytest`; the shipped code is stdlib-only. Those are
 deployment properties, verified in operation or not at all.

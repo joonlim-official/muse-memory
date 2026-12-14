@@ -105,6 +105,10 @@ else
   _load_tree_targets
 fi
 
+# PAIRING: SECRET_RE and FIGURE_RE below are duplicated verbatim in
+# bin/memory-egress-check (both scripts deploy standalone, so there is no
+# shared file to import). Edit one, edit the other in the same change,
+# and keep tests/test_egress_gates.sh green — it pins both exit codes.
 SECRET_RE='sk-[A-Za-z0-9]{20,}|sk_(live|test)_[A-Za-z0-9]{10,}|AIza[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_.-]{20,}|AKIA[0-9A-Z]{16}|xox[bpas]-[A-Za-z0-9-]+|ghp_[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|api[ _-]?key["'"'"' ]*[:=]["'"'"' ]*[A-Za-z0-9_.-]{16,}|password["'"'"' ]*[:=]["'"'"' ]*[^ ]+|(^|[^A-Za-z])passwd["'"'"' ]*[:=]'
 # FIGURE_RE skips bare single-dollar amounts ($5): almost always shell
 # positional parameters ($1); real figures carry 2+ digits, decimals,

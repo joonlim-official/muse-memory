@@ -118,6 +118,20 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
 
 ## History
 
+- 2026-12-13 (night): tenth iteration — memory-grep separator burial.
+  The Sunday semantic spot-check ran `memory-grep Givens` at the default
+  80-line cap and got separator lines first: rg context separators
+  ('--') sort ahead of every path, so a common term's capped output
+  buried its matches under dozens of '--' lines (the suite never saw it
+  — it sets MEMORY_GREP_MAX_LINES=100000 and parses paths). Fix:
+  run_group strips '^--$' lines before sorting (context lines carry
+  path prefixes, so no content line can match). New regression test
+  tests/test_memory_grep_separators.sh. Validation: bash -n clean;
+  test PASS; leakage-audit CLEAN 114/114 (5 skipped); adversarial-run
+  40/40; v2 suite unchanged (HIT@3 0.896, MRR 0.813, abstention 1.000 —
+  UX fix, zero metric delta, recorded as such). Committed 0a8eec0,
+  pushed, 0 unpushed in both checkouts.
+
 - 2026-11-28 (night): ninth iteration — no-trailing-newline stdin
   false-clean in BOTH gates. The nightly gate-latency probe piped a
   figure draft without a trailing newline and got rc=0; bisection showed

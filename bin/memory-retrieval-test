@@ -68,6 +68,12 @@
 #   --memory-root is passed through as PERSONAL_MEMORY_ROOT.
 # Exit: 0 = all pass, 1 = one or more failures, 2 = harness error
 #   (malformed query file, bad --split value, missing memory root).
+#
+# Structure: usage_v1/usage_v2 print help; run_v2 parses options and
+# execs the embedded Python v2 runner (ranking + metrics + trajectory,
+# the bulk of this file); the v1 keyword path is the bash loop at the
+# bottom, behavior unchanged since v1. Dispatch: --v2 first, then
+# --help, else v1.
 set -u
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -6,6 +6,26 @@ are handled here so the engine stays transport-agnostic.
 
 FakeNotionTransport implements the same interface against an in-memory
 page tree and is what the test suite uses — no credentials required.
+
+Parity contract (both classes, maintained by hand — keep in sync):
+  get_page(page_id)          -> page dict; NotFound when missing/trashed
+  page_title(page)           -> title string ("" when unreadable)
+  create_page(parent, title) -> new page id
+  archive_page(page_id)      -> None (page trashed, children kept)
+  list_child_pages(parent)   -> [{id, title, archived}]
+  get_blocks(page_id)        -> API block tree, children as _children
+  list_blocks(page_id)       -> same tree with ids, for diffing
+  update_block(id, payload)  -> content replaced in place, id preserved
+  delete_block(id)           -> block archived (children go with it)
+  append_api_blocks(parent, api_blocks, after) -> created top-level ids;
+      after is "start", "end", or a sibling block id
+  replace_blocks(page_id, blocks) -> full replacement, child pages kept,
+      canonical no-op makes zero write calls
+  append_blocks(page_id, blocks)  -> internal-model append at end
+
+Only the fake path is exercised by the test suite; the live HTTP path
+(pagination, 429/5xx retry, position objects) is verified against the
+real API in operation, not by tests.
 """
 
 import json
@@ -221,6 +241,11 @@ class NotionTransport:
 
     # -- low level ------------------------------------------------------
     def _request(self, method, path, body=None):
+        """One API call with retry: 429/5xx/network back off exponentially.
+
+        404 raises NotFound immediately; other HTTP errors raise
+        TransportError with the response body truncated.
+        """
         url = self.api_base + path
         data = json.dumps(body).encode("utf-8") if body is not None else None
         for attempt in range(self.max_retries + 1):
@@ -259,6 +284,7 @@ class NotionTransport:
         raise TransportError(f"exhausted retries on {method} {path}")
 
     def _paginate(self, method, path, body, key):
+        """Follow start_cursor pagination, collecting resp[key] items."""
         items, cursor = [], None
         while True:
             b = dict(body or {})
@@ -276,6 +302,7 @@ class NotionTransport:
         return self._request("GET", f"/v1/pages/{page_id}")
 
     def page_title(self, page):
+        """Extract the title property's plain text ("" when unreadable)."""
         try:
             props = page.get("properties", {})
             title = props.get("title", {})
@@ -287,6 +314,7 @@ class NotionTransport:
         return ""
 
     def create_page(self, parent_id, title):
+        """Create a child page under parent_id; returns the new page id."""
         resp = self._request("POST", "/v1/pages", {
             "parent": {"page_id": parent_id},
             "properties": {"title": [{"text": {"content": title}}]},
@@ -294,6 +322,7 @@ class NotionTransport:
         return resp["id"]
 
     def archive_page(self, page_id):
+        """Trash a page (recoverable in Notion; children kept)."""
         self._request("PATCH", f"/v1/pages/{page_id}", {"archived": True})
 
     def list_child_pages(self, parent_id):
@@ -393,6 +422,7 @@ class NotionTransport:
         return created_ids
 
     def _load_children(self, block_id):
+        """Recursively load a block tree (table rows as _table_rows)."""
         blocks = self._paginate(
             "GET", f"/v1/blocks/{block_id}/children", None, "results")
         for b in blocks:
@@ -495,6 +525,7 @@ class FakeNotionTransport:
 
     # -- pages ----------------------------------------------------------
     def get_page(self, page_id):
+        """Parity: page dict or NotFound (see module contract)."""
         self._maybe_fail("get_page")
         try:
             p = self.pages[page_id]
@@ -505,12 +536,14 @@ class FakeNotionTransport:
                     {"plain_text": p["title"]}]}}}
 
     def page_title(self, page):
+        """Parity: title string, "" when unreadable."""
         try:
             return page["properties"]["title"]["title"][0]["plain_text"]
         except Exception:
             return ""
 
     def create_page(self, parent_id, title):
+        """Parity: create child page, return its id."""
         self._maybe_fail("create_page")
         pid = self._new_id()
         self.pages[pid] = {"title": title, "archived": False, "blocks": []}
@@ -519,11 +552,13 @@ class FakeNotionTransport:
         return pid
 
     def archive_page(self, page_id):
+        """Parity: mark page archived."""
         self._maybe_fail("archive_page")
         self.pages[page_id]["archived"] = True
         self._save()
 
     def list_child_pages(self, parent_id):
+        """Parity: [{id, title, archived}] for direct child pages."""
         self._maybe_fail("list_child_pages")
         out = []
         for pid in self.children.get(parent_id, []):
@@ -576,14 +611,8 @@ class FakeNotionTransport:
                 return hit
         return None
 
-    def write_calls(self):
-        """Count of write API calls made (for no-op push assertions)."""
-        return sum(self.calls.get(k, 0) for k in (
-            "update_block", "delete_block", "append_api_blocks",
-            "append_blocks", "replace_blocks", "create_page",
-            "archive_page"))
-
     def get_blocks(self, page_id):
+        """Parity: visible block tree (archived filtered, deep copy)."""
         self._maybe_fail("get_blocks")
         try:
             page = self.pages[page_id]
@@ -592,6 +621,7 @@ class FakeNotionTransport:
         return self._visible(page["blocks"])
 
     def list_blocks(self, page_id):
+        """Parity: same visible tree as get_blocks, ids included."""
         self._maybe_fail("list_blocks")
         try:
             page = self.pages[page_id]
@@ -600,6 +630,7 @@ class FakeNotionTransport:
         return self._visible(page["blocks"])
 
     def update_block(self, block_id, payload):
+        """Parity: replace block content in place; NotFound if archived."""
         self._maybe_fail("update_block")
         import copy
         hit = self._find_block(block_id)
@@ -613,6 +644,7 @@ class FakeNotionTransport:
         self._save()
 
     def delete_block(self, block_id):
+        """Parity: archive the block; NotFound if already archived."""
         self._maybe_fail("delete_block")
         hit = self._find_block(block_id)
         if hit is None or hit[2].get("archived"):
@@ -621,6 +653,7 @@ class FakeNotionTransport:
         self._save()
 
     def append_api_blocks(self, parent_id, api_blocks, after="end"):
+        """Parity: insert API blocks at after; return created ids."""
         self._maybe_fail("append_api_blocks")
         if after is None:
             # The live API 400s on a null anchor; fail loudly here so
@@ -665,6 +698,7 @@ class FakeNotionTransport:
         return ids
 
     def replace_blocks(self, page_id, blocks):
+        """Parity: full replacement, child pages kept, canonical no-op."""
         self._maybe_fail("replace_blocks")
         import copy
         from . import markdown as md
@@ -689,5 +723,6 @@ class FakeNotionTransport:
         self._save()
 
     def append_blocks(self, page_id, blocks):
+        """Parity: append internal-model blocks at end."""
         self._maybe_fail("append_blocks")
         self.append_api_blocks(page_id, blocks_to_notion(blocks), after="end")

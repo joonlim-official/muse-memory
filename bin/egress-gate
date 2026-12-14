@@ -2,8 +2,8 @@
 # egress-gate: the hard enforcement point for the egress rule.
 #
 # Private data leaking is prevented by DEFAULT. The only places content may
-# move freely are Joon's own surfaces: his Google Drive, his Notion notes,
-# and within the Muse account (chat, memory, dashboard). Everything headed
+# move freely are the user's own surfaces: their Google Drive, their Notion notes,
+# and within the assistant account (chat, memory, dashboard). Everything headed
 # anywhere else — Gmail/Messenger sends, public commits, shared artifacts,
 # Drive shares with others — passes through this gate via bin/shims.
 #
@@ -11,15 +11,20 @@
 # block path: exit 1 always refuses.
 #
 # Usage: egress-gate --content-file <path> --context "<desc>" [--action <word>] [--approved]
-#   --content-file  file holding the exact outbound content to check
+#   --content-file  path holding the exact outbound content to check
+#                   (regular file, FIFO, or fd path / process substitution)
 #   --context       short description for the audit log (channel + recipient)
 #   --action        word for messages: "send" (default) or "brief"
-#   --approved      Joon explicitly approved review-tier content in chat.
+#   --approved      the user explicitly approved review-tier content in chat.
 #                   NEVER set this from cron/scheduled workers — they cannot
 #                   obtain approval, so review-tier content is refused there.
 # Exit: 0 = clean (or explicitly approved) — the send may proceed
-#       1 = BLOCKED — secrets/SSN/card-like content; never send
-#       2 = needs Joon's explicit approval — refused without --approved
+#       1 = BLOCKED — secrets/SSN/card-like content, or unscannable /
+#           detector error (fail closed); never send, approval cannot
+#           override
+#       2 = needs the user's explicit approval — refused without --approved
+#       3 = usage error (unknown argument, missing/unscannable content
+#           path); not a verdict, never approvable, not audit-logged
 set -u
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,11 +36,25 @@ while [ $# -gt 0 ]; do
     --context) CONTEXT="${2:-}"; shift 2;;
     --action) ACTION="${2:-}"; shift 2;;
     --approved) APPROVED=1; shift;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0;;
-    *) echo "egress-gate: unknown argument: $1" >&2; exit 2;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0;;
+    *) echo "egress-gate: unknown argument: $1" >&2; exit 3;;
   esac
 done
-[ -n "$CONTENT" ] && [ -f "$CONTENT" ] || { echo "egress-gate: --content-file <existing file> is required" >&2; exit 2; }
+# A scannable path: readable regular file, FIFO, or fd/stdin/null path.
+# Missing/unreadable/directory/unsupported is a usage error (exit 3),
+# never the approvable review tier. (Duplicated across the gate stack —
+# standalone scripts, no shared file.)
+_scannable_path() {
+  [ -d "$1" ] && return 1
+  [ -r "$1" ] || return 1
+  if [ -f "$1" ] || [ -p "$1" ]; then return 0; fi
+  case "$1" in /dev/stdin|/dev/fd/*|/proc/self/fd/*|/dev/null) return 0;; esac
+  return 1
+}
+if [ -z "$CONTENT" ] || ! _scannable_path "$CONTENT"; then
+  echo "egress-gate: --content-file <scannable path> is required" >&2
+  exit 3
+fi
 
 case "$ACTION" in
   brief) PROCEED="this brief may be used"; REFUSE="This brief is refused.";;
@@ -59,14 +78,23 @@ if [ "$grc" -eq 1 ]; then
 elif [ "$grc" -eq 2 ]; then
   if [ "$APPROVED" -eq 1 ]; then
     verdict="approved-override"; rc=0
-    echo "egress-gate: $CONTEXT — review-tier content, Joon's explicit approval recorded; $PROCEED (override logged)." >&2
+    echo "egress-gate: $CONTEXT — review-tier content, the user's explicit approval recorded; $PROCEED (override logged)." >&2
   else
     verdict="needs-approval"; rc=2
     {
-      echo "egress-gate: $CONTEXT — review-tier content needs Joon's explicit approval. $REFUSE"
+      echo "egress-gate: $CONTEXT — review-tier content needs the user's explicit approval. $REFUSE"
       echo "$detail"
     } >&2
   fi
+elif [ "$grc" -eq 3 ]; then
+  # FAIL CLOSED: the detector could not scan the content (it became
+  # unreadable between validation and scan). Unscanned is not clean and
+  # not approvable — approval overrides review-tier content only.
+  verdict="unscannable"; rc=1
+  {
+    echo "egress-gate: $CONTEXT — content could not be scanned; failing closed. $REFUSE"
+    echo "$detail"
+  } >&2
 elif [ "$grc" -ne 0 ]; then
   # FAIL CLOSED: any abnormal detector exit (crash, usage error, missing
   # interpreter, signal death) is NOT a verdict. A broken detector must

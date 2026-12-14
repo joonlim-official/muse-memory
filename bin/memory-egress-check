@@ -7,7 +7,9 @@
 # financial figures, phone numbers, and installation-denylisted literals
 # are flagged for human review.
 #
-# Usage: memory-egress-check [file ...]   (no args: read stdin)
+# Usage: memory-egress-check [path ...]   (no args: read stdin)
+#   Paths may be regular files, FIFOs, or fd paths (process
+#   substitution, /dev/stdin, /dev/null).
 # Env:
 #   PERSONAL_MEMORY_ROOT   memory root (default: $HOME)
 #   MEMORY_EGRESS_DENYLIST
@@ -17,13 +19,20 @@
 #     any other literal that must never appear outside private surfaces.
 #     Never auto-populate it, and never commit it to the public skill.
 # Exit: 0 = clean, 1 = blocked (secrets / SSN / card-like),
-#       2 = review (figures / phone / denylisted literal).
+#       2 = review (figures / phone / denylisted literal),
+#       3 = error: a path could not be scanned (missing, unreadable,
+#           directory, unsupported type). Exit 3 is NOT a verdict and
+#           is never approvable — it must not be conflated with the
+#           review tier (2), or approval could turn an unscanned file
+#           into a send. The same contract holds across the gate stack
+#           (memory-guard, egress-gate, brief-gate).
 set -u
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-  echo "usage: memory-egress-check [file ...]"
+  echo "usage: memory-egress-check [path ...]"
   echo "  Scan a draft before it leaves the user's private surfaces."
-  echo "  exit 0 = clean, 1 = blocked, 2 = review."
+  echo "  Paths: regular files, FIFOs, fd paths (process substitution, /dev/stdin)."
+  echo "  exit 0 = clean, 1 = blocked, 2 = review, 3 = cannot scan (error)."
   exit 0
 fi
 
@@ -62,14 +71,28 @@ BLOCK_RE='\b[0-9]{3}-[0-9]{2}-[0-9]{4}\b|\b[0-9]{9}\b|\b3[47][0-9]{2}[- ]?[0-9]{
 FIGURE_RE='\B\$([0-9]{1,3}(,[0-9]{3})+|[0-9]{2,}|[0-9]*\.[0-9]+|[0-9]+[kKmM])\b'
 PHONE_RE='\b(\+?1[-. ]?)?\(?[0-9]{3}\)?[-. ][0-9]{3}[-. ][0-9]{4}\b'
 
+# A scannable path: readable regular file, FIFO, or fd/stdin/null path.
+# Directories, missing/unreadable paths, and other device/socket types
+# are exit-3 errors, never a verdict. (Duplicated in memory-guard,
+# egress-gate, brief-gate — standalone scripts, no shared file.)
+_scannable_path() {
+  [ -d "$1" ] && return 1
+  [ -r "$1" ] || return 1
+  if [ -f "$1" ] || [ -p "$1" ]; then return 0; fi
+  case "$1" in /dev/stdin|/dev/fd/*|/proc/self/fd/*|/dev/null) return 0;; esac
+  return 1
+}
+
 if [ "$#" -gt 0 ]; then
   for _f in "$@"; do
-    if [ ! -f "$_f" ] || [ ! -r "$_f" ]; then
-      echo "memory-egress-check: cannot read file: $_f" >&2
-      exit 2
+    if ! _scannable_path "$_f"; then
+      echo "memory-egress-check: cannot scan path: $_f" >&2
+      exit 3
     fi
   done
-  INPUT=$(cat -- "$@")
+  # A read failure mid-scan (race, dying FIFO writer) is exit 3, not a
+  # partial scan reported as a verdict.
+  INPUT=$(cat -- "$@") || { echo "memory-egress-check: read failed" >&2; exit 3; }
 elif [ ! -t 0 ] && { IFS= read -r -t 2 _firstline <&0 || [ -n "$_firstline" ]; }; then
   # Piped draft. The timeout probe keeps a no-args invocation on an idle
   # pipe (cron, $(...)) from hanging on `cat` forever — the same class of

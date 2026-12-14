@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Characterization tests for the egress gate stack (memory-egress-check,
-# egress-gate, memory-guard): pin exit codes 0/1/2 on synthetic payloads
+# egress-gate, memory-guard): pin exit codes 0/1/2/3 on synthetic payloads
 # so refactors can prove behavior is unchanged. Added in Slice B before
 # any edit to the stack (zero direct tests before this file).
 #
@@ -26,6 +26,14 @@ check() { # $1 label, $2 expected rc, $3 actual rc
     echo "ok - $1 (rc=$3)"
   else
     echo "FAIL - $1 (expected rc=$2, got rc=$3)"
+    fail=1
+  fi
+}
+check_ne() { # $1 label, $2 forbidden rc, $3 actual rc
+  if [ "$2" -ne "$3" ]; then
+    echo "ok - $1 (rc=$3, not $2)"
+  else
+    echo "FAIL - $1 (rc=$3, must not be $2)"
     fail=1
   fi
 }
@@ -71,9 +79,42 @@ printf '\xff\xfe token is %s\n' "$SECRET" > "$TMP/badbytes-secret.txt"
 printf '\xff\xfe token is %s\n' "$SECRET" | "$BIN/memory-egress-check" >/dev/null; check "egress-check bad-bytes + secret stdin" 1 $?
 printf '\xff\xfe budget $12,345\n' | "$BIN/memory-egress-check" >/dev/null; check "egress-check bad-bytes + figure stdin" 2 $?
 "$BIN/memory-guard" "$TMP/badbytes-secret.txt" >/dev/null; check "memory-guard bad-bytes + secret file" 1 $?
-# Missing/unreadable explicit paths fail closed, never false-clean.
-"$BIN/memory-egress-check" "$TMP/nonexistent.txt" >/dev/null 2>&1; check "egress-check missing file fails closed" 2 $?
-"$BIN/memory-guard" "$TMP/nonexistent.txt" >/dev/null 2>&1; check "memory-guard missing path fails closed" 2 $?
+# Missing/unreadable explicit paths are exit-3 errors, never the
+# approvable review tier (2) and never false-clean. (Approval turning
+# an unscanned file into rc=0 was verified 2026-12-14.)
+"$BIN/memory-egress-check" "$TMP/nonexistent.txt" >/dev/null 2>&1; check "egress-check missing file is error" 3 $?
+"$BIN/memory-guard" "$TMP/nonexistent.txt" >/dev/null 2>&1; check "memory-guard missing path is error" 3 $?
+mkdir "$TMP/adir"
+printf 'ordinary\n' > "$TMP/adir/clean.txt"
+"$BIN/memory-egress-check" "$TMP/adir" >/dev/null 2>&1; check "egress-check directory is error" 3 $?
+"$BIN/memory-egress-check" /dev/zero >/dev/null 2>&1; check "egress-check unsupported device is error" 3 $?
+"$BIN/memory-guard" /dev/zero >/dev/null 2>&1; check "memory-guard unsupported device is error" 3 $?
+"$BIN/memory-guard" "$TMP/adir" >/dev/null 2>&1; check "memory-guard directory scan clean" 0 $?
+cp "$TMP/secret.txt" "$TMP/adir/secret.txt"
+"$BIN/memory-guard" "$TMP/adir" >/dev/null 2>&1; check "memory-guard directory scan secret" 1 $?
+rm -f "$TMP/adir/secret.txt"
+# Non-regular readable paths scan like files: process substitution,
+# /dev/stdin, FIFO, /dev/null. A secret via any of them still blocks
+# (exit 1, never downgraded); a figure still reviews (2) — including
+# through memory-guard's later tiers, which spool the stream once.
+"$BIN/memory-egress-check" <(printf 'ordinary draft\n') >/dev/null 2>&1; check "egress-check process-substitution clean" 0 $?
+"$BIN/memory-egress-check" <(printf 'token is %s\n' "$SECRET") >/dev/null 2>&1; check "egress-check process-substitution secret blocks" 1 $?
+"$BIN/memory-egress-check" <(printf 'budget $12,345\n') >/dev/null 2>&1; check "egress-check process-substitution figure" 2 $?
+printf 'token is %s\n' "$SECRET" | "$BIN/memory-egress-check" /dev/stdin >/dev/null 2>&1; check "egress-check /dev/stdin secret blocks" 1 $?
+printf 'ordinary draft\n' | "$BIN/memory-egress-check" /dev/stdin >/dev/null 2>&1; check "egress-check /dev/stdin clean" 0 $?
+"$BIN/memory-egress-check" /dev/null >/dev/null 2>&1; check "egress-check /dev/null clean" 0 $?
+mkfifo "$TMP/fifo-egress"
+(printf 'token is %s\n' "$SECRET" > "$TMP/fifo-egress" &)
+"$BIN/memory-egress-check" "$TMP/fifo-egress" >/dev/null 2>&1; check "egress-check FIFO secret blocks" 1 $?
+"$BIN/memory-guard" <(printf 'ordinary draft\n') >/dev/null 2>&1; check "memory-guard process-substitution clean" 0 $?
+"$BIN/memory-guard" <(printf 'token is %s\n' "$SECRET") >/dev/null 2>&1; check "memory-guard process-substitution secret blocks" 1 $?
+"$BIN/memory-guard" <(printf 'budget $12,345\n') >/dev/null 2>&1; check "memory-guard process-substitution figure" 2 $?
+"$BIN/memory-guard" <(printf 'call %s\n' "$PHONE") >/dev/null 2>&1; check "memory-guard process-substitution phone" 2 $?
+printf 'budget $12,345\n' | "$BIN/memory-guard" /dev/stdin >/dev/null 2>&1; check "memory-guard /dev/stdin figure" 2 $?
+"$BIN/memory-guard" /dev/null >/dev/null 2>&1; check "memory-guard /dev/null clean" 0 $?
+mkfifo "$TMP/fifo-guard"
+(printf 'budget $12,345\n' > "$TMP/fifo-guard" &)
+"$BIN/memory-guard" "$TMP/fifo-guard" >/dev/null 2>&1; check "memory-guard FIFO figure" 2 $?
 
 # Denylist literal -> review; allowlisted phone -> clean; allowlist never
 # weakens the block tier.
@@ -143,8 +184,22 @@ rm -f "$MEMORY_EGRESS_DENYLIST"
 "$BIN/egress-gate" --content-file "$TMP/figure.txt" --context "test review" >/dev/null 2>&1; check "egress-gate review unapproved" 2 $?
 "$BIN/egress-gate" --content-file "$TMP/figure.txt" --context "test review" --approved >/dev/null 2>&1; check "egress-gate review approved" 0 $?
 "$BIN/egress-gate" --content-file "$TMP/secret.txt" --context "test blocked" --approved >/dev/null 2>&1; check "egress-gate approval never overrides block" 1 $?
-"$BIN/egress-gate" --content-file "$TMP/nonexistent.txt" --context "test missing" >/dev/null 2>&1; check "egress-gate missing content file" 2 $?
-"$BIN/egress-gate" --bogus >/dev/null 2>&1; check "egress-gate unknown argument" 2 $?
+"$BIN/egress-gate" --content-file "$TMP/nonexistent.txt" --context "test missing" >/dev/null 2>&1; check "egress-gate missing content file is error" 3 $?
+"$BIN/egress-gate" --bogus >/dev/null 2>&1; check "egress-gate unknown argument is error" 3 $?
+# Approval never turns unscannable content into a send.
+"$BIN/egress-gate" --content-file "$TMP/nonexistent.txt" --context "test missing" --approved >/dev/null 2>&1; check "egress-gate missing --approved is error" 3 $?
+"$BIN/egress-gate" --content-file "$TMP/adir" --context "test dir" --approved >/dev/null 2>&1; check "egress-gate directory --approved is error" 3 $?
+cp "$TMP/secret.txt" "$TMP/unreadable.txt"; chmod 000 "$TMP/unreadable.txt"
+# As root the file stays readable and the secret blocks (1); as a
+# normal user it is unscannable (3 at the detector, 1 at the gate).
+# Either way --approved must never return 0.
+"$BIN/egress-gate" --content-file "$TMP/unreadable.txt" --context "test unreadable" --approved >/dev/null 2>&1; check_ne "egress-gate unreadable secret --approved never clean" 0 $?
+"$BIN/memory-egress-check" "$TMP/unreadable.txt" >/dev/null 2>&1; check_ne "egress-check unreadable secret never clean" 0 $?
+chmod 644 "$TMP/unreadable.txt"
+# Non-regular content paths through the gate.
+"$BIN/egress-gate" --content-file <(printf 'ordinary draft\n') --context "test procsub" >/dev/null 2>&1; check "egress-gate process-substitution clean" 0 $?
+"$BIN/egress-gate" --content-file <(printf 'token is %s\n' "$SECRET") --context "test procsub" --approved >/dev/null 2>&1; check "egress-gate process-substitution secret --approved blocks" 1 $?
+"$BIN/egress-gate" --content-file /dev/null --context "test devnull" >/dev/null 2>&1; check "egress-gate /dev/null clean" 0 $?
 if [ -s "$MOCHI_EGRESS_LOG" ]; then echo "ok - egress-gate audit log written"; else echo "FAIL - egress-gate audit log missing"; fail=1; fi
 
 # memory-guard: secrets block (1), figures/PII review (2), clean (0).

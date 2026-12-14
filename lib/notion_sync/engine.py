@@ -64,6 +64,9 @@ from .config import Config
 GUARD_OK = 0        # clean
 GUARD_SECRET = 1    # secrets found: hard block
 GUARD_REVIEW = 2    # figures / personal data: human review required
+GUARD_ERROR = 3     # guard could not scan: not a verdict, never approvable
+# Any guard exit outside 0/1/2 (GUARD_ERROR, crash, signal) fails
+# closed as a block below — unscanned content never crosses.
 
 
 def default_guard_check(guard_bin):
@@ -353,7 +356,8 @@ class Engine:
     """Three-way sync between local markdown files and Notion pages.
 
     transport is a NotionTransport (real) or FakeNotionTransport (tests);
-    guard_check(text) -> GUARD_OK/GUARD_SECRET/GUARD_REVIEW scans content
+    guard_check(text) -> GUARD_OK/GUARD_SECRET/GUARD_REVIEW/GUARD_ERROR
+        scans content (any other exit fails closed as a block)
     crossing the boundary in either direction (default: bin/memory-guard).
     """
 
@@ -507,10 +511,11 @@ class Engine:
                 verdict = self._guard_incoming(rel, remote_text)
                 if verdict == GUARD_OK:
                     plan.pull.append(rel)
-                elif verdict == GUARD_SECRET:
-                    plan.blocks.append((rel, "incoming content blocked by guard"))
-                else:
+                elif verdict == GUARD_REVIEW:
                     plan.holds.append((rel, "incoming content needs human review"))
+                else:
+                    # GUARD_SECRET, GUARD_ERROR, or unknown exit: fail closed.
+                    plan.blocks.append((rel, "incoming content blocked by guard"))
             else:
                 plan.conflicts.append(rel)
 
@@ -548,16 +553,18 @@ class Engine:
             verdict = self._guard_incoming(title, text)
             if verdict == GUARD_OK:
                 plan.adopt.append((page_id, rel))
-            elif verdict == GUARD_SECRET:
-                plan.blocks.append((title, "incoming content blocked by guard"))
-            else:
+            elif verdict == GUARD_REVIEW:
                 plan.holds.append((title, "incoming content needs human review"))
+            else:
+                # GUARD_SECRET, GUARD_ERROR, or unknown exit: fail closed.
+                plan.blocks.append((title, "incoming content blocked by guard"))
 
     def _guard_outgoing_list(self, plan, local_files, rels):
         """Guard-scan outbound relpaths; return those still allowed to go.
 
-        Fail-closed: secret verdicts move the relpath to plan.blocks,
-        review verdicts to plan.holds, unreadable files to plan.errors.
+        Fail-closed: only a clean verdict keeps the relpath; review
+        verdicts move it to plan.holds, secret/error/unknown verdicts
+        to plan.blocks, unreadable files to plan.errors.
         """
         kept = []
         for rel in rels:
@@ -567,12 +574,13 @@ class Engine:
                 plan.errors.append((rel, f"read failed: {e}"))
                 continue
             verdict = self._guard_outgoing(rel, text)
-            if verdict == GUARD_SECRET:
-                plan.blocks.append((rel, "outgoing content blocked by guard"))
+            if verdict == GUARD_OK:
+                kept.append(rel)
             elif verdict == GUARD_REVIEW:
                 plan.holds.append((rel, "outgoing content needs human review"))
             else:
-                kept.append(rel)
+                # GUARD_SECRET, GUARD_ERROR, or unknown exit: fail closed.
+                plan.blocks.append((rel, "outgoing content blocked by guard"))
         return kept
 
     def _guard_incoming(self, _rel, text):

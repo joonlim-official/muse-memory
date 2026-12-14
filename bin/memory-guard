@@ -3,6 +3,8 @@
 # Secrets are a hard block; financial figures and personal-data patterns
 # are flagged for human review.
 # Usage: memory-guard [path ...] | memory-guard --help
+#   paths: regular files, directories (recursive), FIFOs, fd paths
+#          (process substitution, /dev/stdin, /dev/null)
 #   no args + piped stdin: scan the piped draft (echo <draft> | memory-guard)
 #   no args + terminal:    the standard memory tree, excluding runtime-managed bank/
 #   no args + stdin with no data (cron, $(...), /dev/null, idle pipe):
@@ -37,7 +39,13 @@
 #     this file; secrets still hard-block and personal-data review
 #     still applies.
 # Exit: 0 = clean, 1 = secrets found (BLOCK the write),
-#       2 = figures / personal data only (flag for human review).
+#       2 = figures / personal data only (flag for human review),
+#       3 = error: a path could not be scanned (missing, unreadable,
+#           unsupported type). Exit 3 is NOT a verdict and is never
+#           approvable — it must not be conflated with the review tier
+#           (2). The same contract holds across the gate stack
+#           (memory-egress-check, egress-gate, brief-gate); consumers
+#           must fail closed on any exit outside 0/1/2.
 set -u
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
@@ -47,8 +55,10 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
   echo "  no args + terminal:    scan the standard memory tree"
   echo "  no args + stdin with no data (cron, \$(...), idle pipe):"
   echo "                         scan the standard memory tree"
+  echo "  paths: files, directories, FIFOs, fd paths (process substitution, /dev/stdin)"
   echo "  exit 0 = clean, 1 = secrets found (block the write),"
-  echo "  2 = financial figures / personal data only (flag for human review)."
+  echo "  2 = financial figures / personal data only (flag for human review),"
+  echo "  3 = cannot scan (error, never approvable)."
   exit 0
 fi
 
@@ -56,7 +66,12 @@ ROOT="${PERSONAL_MEMORY_ROOT:-$HOME}"
 FINANCE_INDEX="${MEMORY_FINANCE_INDEX:-$ROOT/memory/finance-index.md}"
 
 STDIN_TMP=""
-cleanup() { [ -n "${STDIN_TMP:-}" ] && rm -f "$STDIN_TMP"; }
+SPOOL_TMPS=()
+cleanup() {
+  [ -n "${STDIN_TMP:-}" ] && rm -f "$STDIN_TMP"
+  [ "${#SPOOL_TMPS[@]}" -gt 0 ] && rm -f "${SPOOL_TMPS[@]}"
+  return 0
+}
 trap cleanup EXIT
 
 tree_targets() { # stdout: one candidate target per line (caller reads into TARGETS)
@@ -76,13 +91,61 @@ _load_tree_targets() {
   done < <(tree_targets)
 }
 
-if [ "$#" -gt 0 ]; then
-  for _t in "$@"; do
-    if [ ! -e "$_t" ] || [ ! -r "$_t" ]; then
-      echo "memory-guard: cannot read path: $_t" >&2
-      exit 2
+# A scannable non-directory path: readable regular file, FIFO, or
+# fd/stdin/null path. (Duplicated in memory-egress-check, egress-gate,
+# brief-gate — standalone scripts, no shared file.)
+_scannable_path() {
+  [ -d "$1" ] && return 1
+  [ -r "$1" ] || return 1
+  if [ -f "$1" ] || [ -p "$1" ]; then return 0; fi
+  case "$1" in /dev/stdin|/dev/fd/*|/proc/self/fd/*|/dev/null) return 0;; esac
+  return 1
+}
+
+# Validate TARGETS and spool non-regular targets to temp files. The
+# scan below greps the targets once per tier; a FIFO/process-substitution
+# target would be consumed by the first pass and hang or false-clean
+# the later passes, so it is read exactly once, here. $1 = explicit
+# (a missing path is an exit-3 error) or tree (missing optional tree
+# entries are dropped; existing-but-unscannable entries are exit 3).
+_normalize_targets() {
+  local _mode="$1" _t _tmp
+  local _kept=()
+  for _t in "${TARGETS[@]}"; do
+    if [ ! -e "$_t" ]; then
+      if [ "$_mode" = explicit ]; then
+        echo "memory-guard: cannot scan path: $_t" >&2; exit 3
+      fi
+      continue
+    fi
+    if [ -d "$_t" ]; then
+      if [ ! -r "$_t" ] || [ ! -x "$_t" ]; then
+        echo "memory-guard: cannot scan path: $_t" >&2; exit 3
+      fi
+      _kept+=("$_t")
+    elif _scannable_path "$_t"; then
+      if [ -f "$_t" ]; then
+        _kept+=("$_t")
+      else
+        _tmp="$(mktemp)"
+        SPOOL_TMPS+=("$_tmp")
+        cat -- "$_t" > "$_tmp" || {
+          echo "memory-guard: cannot scan path: $_t" >&2; exit 3; }
+        _kept+=("$_tmp")
+      fi
+    else
+      echo "memory-guard: cannot scan path: $_t" >&2; exit 3
     fi
   done
+  # An empty target list would make grep read stdin; scan /dev/null
+  # instead (an empty tree is clean; structure checks live in the audit).
+  [ "${#_kept[@]}" -eq 0 ] && _kept=(/dev/null)
+  TARGETS=("${_kept[@]}")
+}
+
+TARGET_MODE=tree
+if [ "$#" -gt 0 ]; then
+  TARGET_MODE=explicit
   TARGETS=("$@")
 elif [ ! -t 0 ]; then
   # Non-terminal stdin is not necessarily a piped draft: it is also what
@@ -110,6 +173,7 @@ elif [ ! -t 0 ]; then
 else
   _load_tree_targets
 fi
+_normalize_targets "$TARGET_MODE"
 
 # PAIRING: SECRET_RE and FIGURE_RE below are duplicated verbatim in
 # bin/memory-egress-check (both scripts deploy standalone, so there is no

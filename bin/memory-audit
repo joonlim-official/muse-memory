@@ -68,6 +68,10 @@ check_1_guard_scan() {
     exit 2
   elif [ "$guard_status" -eq 2 ]; then
     flag "financial figures present — flagged for human review."
+  elif [ "$guard_status" -ne 0 ]; then
+    # Exit 3 (unscannable) or any abnormal guard exit: the scan did not
+    # complete, so this audit cannot call the tree clean.
+    flag "memory-guard exited abnormally (rc=$guard_status) — guard scan did not complete."
   fi
   say ""
 }

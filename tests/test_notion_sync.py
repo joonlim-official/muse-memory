@@ -388,6 +388,33 @@ def test_outgoing_secret_blocked(tmp_path):
     assert md.blocks_to_markdown(blocks) == "# Memory\n"
 
 
+def test_guard_error_verdict_fails_closed(tmp_path):
+    # Guard exit 3 (could not scan) is not a verdict: unscanned content
+    # must block in both directions, never cross as clean or review.
+    engine, transport, cfg = make_engine(
+        tmp_path / "out", guard=lambda text: 3 if "CHANGED" in text else 0)
+    write_mem(cfg, "MEMORY.md", "# Memory\n")
+    engine.init()
+    write_mem(cfg, "MEMORY.md", "# Memory\nCHANGED data\n")
+    code, report = engine.sync()
+    assert code == 1
+    assert report["blocks"]
+    page_id = engine.state.pages["MEMORY.md"]
+    blocks = tp.notion_to_blocks(transport.get_blocks(page_id))
+    assert md.blocks_to_markdown(blocks) == "# Memory\n"
+
+    engine, transport, cfg = make_engine(
+        tmp_path / "in", guard=lambda text: 3 if "REMOTE" in text else 0)
+    write_mem(cfg, "MEMORY.md", "# Memory\n")
+    engine.init()
+    page_id = engine.state.pages["MEMORY.md"]
+    transport.replace_blocks(page_id, md.parse_markdown("REMOTE data\n"))
+    code, report = engine.sync()
+    assert code == 1
+    assert report["blocks"]
+    assert read_mem(cfg, "MEMORY.md") == "# Memory\n"
+
+
 # ---------------------------------------------------------------------------
 # failure atomicity
 # ---------------------------------------------------------------------------

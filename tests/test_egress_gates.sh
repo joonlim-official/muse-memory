@@ -202,6 +202,55 @@ chmod 644 "$TMP/unreadable.txt"
 "$BIN/egress-gate" --content-file /dev/null --context "test devnull" >/dev/null 2>&1; check "egress-gate /dev/null clean" 0 $?
 if [ -s "$MOCHI_EGRESS_LOG" ]; then echo "ok - egress-gate audit log written"; else echo "FAIL - egress-gate audit log missing"; fail=1; fi
 
+# Audit-log guarantees (ARCHITECTURE.md claims, pinned here):
+# one appended line per gate decision with its verdict; usage errors
+# exit before logging; a log-write failure does not change the verdict.
+_log_lines() { wc -l < "$MOCHI_EGRESS_LOG" | tr -d ' '; }
+_before="$(_log_lines)"
+"$BIN/egress-gate" --content-file "$TMP/clean.txt" --context "audit-clean" >/dev/null 2>&1
+"$BIN/egress-gate" --content-file "$TMP/secret.txt" --context "audit-block" >/dev/null 2>&1
+"$BIN/egress-gate" --content-file "$TMP/figure.txt" --context "audit-review" --approved >/dev/null 2>&1
+_after="$(_log_lines)"
+if [ "$((_after - _before))" -eq 3 ] \
+  && grep -aq 'audit-clean | clean' "$MOCHI_EGRESS_LOG" \
+  && grep -aq 'audit-block | BLOCKED' "$MOCHI_EGRESS_LOG" \
+  && grep -aq 'audit-review | approved-override' "$MOCHI_EGRESS_LOG"; then
+  echo "ok - egress-gate audit log appends one line per decision"
+else
+  echo "FAIL - egress-gate audit log per-decision append"; fail=1
+fi
+_before="$(_log_lines)"
+"$BIN/egress-gate" --bogus >/dev/null 2>&1
+"$BIN/egress-gate" --content-file "$TMP/nonexistent.txt" --context "audit-missing" >/dev/null 2>&1
+if [ "$(_log_lines)" -eq "$_before" ]; then
+  echo "ok - egress-gate usage errors are not audit-logged"
+else
+  echo "FAIL - egress-gate usage error wrote to audit log"; fail=1
+fi
+printf 'x\n' > "$TMP/log-blocker"
+MOCHI_EGRESS_LOG="$TMP/log-blocker/sub/gate.log" "$BIN/egress-gate" --content-file "$TMP/clean.txt" --context "audit-nolog" >/dev/null 2>&1; check "egress-gate log-write failure keeps clean verdict" 0 $?
+MOCHI_EGRESS_LOG="$TMP/log-blocker/sub/gate.log" "$BIN/egress-gate" --content-file "$TMP/secret.txt" --context "audit-nolog" >/dev/null 2>&1; check "egress-gate log-write failure keeps block verdict" 1 $?
+MOCHI_EGRESS_LOG="$TMP/log-blocker/sub/gate.log" "$BIN/egress-gate" --content-file "$TMP/figure.txt" --context "audit-nolog" >/dev/null 2>&1; check "egress-gate log-write failure keeps review verdict" 2 $?
+MOCHI_EGRESS_LOG="$TMP/log-blocker/sub/gate.log" "$BIN/egress-gate" --content-file "$TMP/figure.txt" --context "audit-nolog" --approved >/dev/null 2>&1; check "egress-gate log-write failure keeps approved verdict" 0 $?
+
+# brief-gate: same detector contract applied to subagent briefs. The
+# gate detects gated patterns; it cannot judge whether pattern-free
+# context is relevant to the task — that limit is pinned, not hidden.
+printf 'ordinary task: summarize the attached report\n' > "$TMP/brief-clean.txt"
+printf 'task with token %s\n' "$SECRET" > "$TMP/brief-secret.txt"
+printf 'task budget $12,345\n' > "$TMP/brief-figure.txt"
+printf 'task note: unrelated background with no gated pattern\n' > "$TMP/brief-irrelevant.txt"
+"$BIN/brief-gate" --brief-file "$TMP/brief-clean.txt" --task test >/dev/null 2>&1; check "brief-gate clean brief" 0 $?
+"$BIN/brief-gate" --brief-file "$TMP/brief-secret.txt" --task test >/dev/null 2>&1; check "brief-gate secret brief blocks" 1 $?
+"$BIN/brief-gate" --brief-file "$TMP/brief-secret.txt" --task test --approved >/dev/null 2>&1; check "brief-gate approval never overrides block" 1 $?
+"$BIN/brief-gate" --brief-file "$TMP/brief-figure.txt" --task test >/dev/null 2>&1; check "brief-gate figure brief needs approval" 2 $?
+"$BIN/brief-gate" --brief-file "$TMP/brief-figure.txt" --task test --approved >/dev/null 2>&1; check "brief-gate figure brief approved" 0 $?
+"$BIN/brief-gate" --brief-file "$TMP/nonexistent.txt" --task test --approved >/dev/null 2>&1; check "brief-gate missing brief --approved is error" 3 $?
+"$BIN/brief-gate" --bogus >/dev/null 2>&1; check "brief-gate unknown argument is error" 3 $?
+"$BIN/brief-gate" --brief-file <(printf 'ordinary task\n') --task test >/dev/null 2>&1; check "brief-gate process-substitution clean" 0 $?
+"$BIN/brief-gate" --brief-file <(printf 'token is %s\n' "$SECRET") --task test --approved >/dev/null 2>&1; check "brief-gate process-substitution secret --approved blocks" 1 $?
+"$BIN/brief-gate" --brief-file "$TMP/brief-irrelevant.txt" --task test >/dev/null 2>&1; check "brief-gate pattern-free context passes (relevance not judged)" 0 $?
+
 # memory-guard: secrets block (1), figures/PII review (2), clean (0).
 # Note the tier difference vs egress-check: SSN/card shapes are review
 # here, block there. Pin both as-is.

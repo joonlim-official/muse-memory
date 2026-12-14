@@ -7,7 +7,7 @@
 # evaluated qualitatively by the agent during the weekly audit.
 #
 # v2 — ranked retrieval metrics + trajectory output, per the eval framework
-# (~/workspace/goals/daily-memory-refresh/files/eval-framework-v2.md §1).
+# (eval framework v2, section 1; framework doc lives with the deployment).
 #
 # v2 RANKING FUNCTION — part of the system under test. Do not change silently:
 #   From memory-grep output, parse `file:line:` hit lines. Group hits by file.
@@ -21,7 +21,7 @@
 #        outrank mere mentioners.
 #     2. hit_count DESC — substantive coverage beats a passing mention.
 #     3. tier ASC — curated pages, then the central profile, then daily
-#        logs, then bank/ (Joon's 2026-10-18 rule, applied as the tiebreak
+#        logs, then bank/ (the owner's 2026-10-18 rule, applied as the tiebreak
 #        among equal-coverage files; memory-grep already caps each daily
 #        log at one match line, so logs cannot win on volume).
 #     4. first_hit_line ASC, then file path ASC (fully deterministic).
@@ -30,12 +30,12 @@
 #   path ASC) only. That measured mention volume, not aboutness: by
 #   2026-11-22 the trajectory had declined 3 consecutive weeks (MRR
 #   0.642 -> 0.599) as accumulating pages that merely mention an entity
-#   outranked its canonical home (e.g. locations/372-virginia-ave.md,
-#   whose title IS the query, ranked 13th). Changed 2026-11-25 at Joon's
+#   outranked its canonical home (e.g. locations/<home-address>.md,
+#   whose title IS the query, ranked 13th). Changed 2026-11-25 at the owner's
 #   direction ("Improve it"); suite bumped to v2.2 in the query file and
 #   the change recorded in the query changelog. Scores before and after
 #   the bump are not directly comparable.
-#   v2.3 (2026-11-27, Joon's direction: improve indexing quality so
+#   v2.3 (2026-11-27, owner's direction: improve indexing quality so
 #   other agents find the right page): the keys are unchanged; what a
 #   "title" is got fixed and widened. (a) All 131 curated pages open
 #   with YAML front matter, so v2.2's first-line title read "---" for

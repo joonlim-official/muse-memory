@@ -43,6 +43,8 @@ Memory is organized by **entity**, not by date — one page per person, group, t
 | `trace/` | Append-only temporal log — what changed, when, why, sourced |
 | Daily logs | Day-to-day detail that did not make the curated cut |
 
+Full design, including what is proven and what is not: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Three disciplines keep it honest:
 
 - **Write** — the default is *not* to write. A write must be durable (matter in 30+ days), sourced, and single-homed. `memory-guard` scans every write: secrets hard-block; figures flag for review.
@@ -69,18 +71,26 @@ Fill in `MEMORY.md` and `personalization.md`, then schedule the daily collect jo
 
 ## Optional components
 
-- **Notion two-way sync** (`bin/memory-notion-sync`) — Notion hosts an editable page tree; markdown stays canonical; simultaneous edits become preserved conflicts, never overwrites. Stdlib-only Python, fully tested against a fake transport.
+- **Notion two-way sync** (`bin/memory-notion-sync`) — Notion hosts an editable page tree; markdown stays canonical; simultaneous edits become preserved conflicts, never overwrites. Stdlib-only Python; the reconciliation engine is tested against a fake transport (68 tests) — the real API transport shares the interface but is not exercised by the suite. This is the one component that talks to a cloud service, only when enabled.
+- **Personal Context Graph** (`bin/memory-graph`) — a local SQLite + FTS5 index that can assemble context across signal streams (timeline, memory pages, voice notes, mail, chat, purchases, photo events, calendar). Covered by synthetic tests with the local embedding backend; the CLI and the optional cloud embedding backend are untested, and no live-deployment freshness is claimed. Scope stated plainly in [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Feed personalization** — grounds the assistant's feed prompt in the durable profile and interests, so every post states concretely why it matters to the user. Playbook: `references/feed-personalization.md`.
+
+## Measured
+
+As of 2026-12-14: ~5,900 lines across `bin/` + `lib/`, Python 3 standard library only, zero third-party dependencies. The test suite runs **90 checks, all passing, in about five seconds** — 68 notion-sync reconciliation tests, 16 context-graph tests, 6 shell suites (audit, trace rotation, places index, egress gate exit codes) — with no credentials, no network, and no live store; every suite builds fixtures in temp directories. What the suite does not prove is listed in [ARCHITECTURE.md](ARCHITECTURE.md#validation).
 
 ## Layout
 
 ```text
-SKILL.md       the system — setup, read/write discipline, operating rules
-references/    layout & routing · trace conventions · privacy · cron templates · notion sync
-assets/        starter templates for every page type (blank — no personal data)
-bin/           init-memory · memory-grep · memory-guard · memory-egress-check ·
-               egress-gate · brief-gate · memory-audit · memory-retrieval-test ·
-               memory-notion-sync · memory-graph · memory-trace-rotate · shims/
+SKILL.md         the system — setup, read/write discipline, operating rules
+ARCHITECTURE.md  how the pieces fit; proven vs unproven, stated plainly
+references/      layout & routing · trace conventions · privacy · cron templates · notion sync
+assets/          starter templates for every page type (blank — no personal data)
+bin/             init-memory · memory-grep · memory-guard · memory-egress-check ·
+                 egress-gate · brief-gate · memory-audit · memory-retrieval-test ·
+                 memory-notion-sync · memory-graph · memory-trace-rotate · shims/
+lib/             notion_sync/ (reconciliation engine) · context_graph/ (SQLite graph)
+tests/           90 checks; temp-dir fixtures only, no credentials or network
 ```
 
 ## License

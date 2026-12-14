@@ -77,6 +77,12 @@ _load_tree_targets() {
 }
 
 if [ "$#" -gt 0 ]; then
+  for _t in "$@"; do
+    if [ ! -e "$_t" ] || [ ! -r "$_t" ]; then
+      echo "memory-guard: cannot read path: $_t" >&2
+      exit 2
+    fi
+  done
   TARGETS=("$@")
 elif [ ! -t 0 ]; then
   # Non-terminal stdin is not necessarily a piped draft: it is also what
@@ -169,7 +175,7 @@ _allowlist_filter() { # $1: allowlist file (comments/blank lines skipped)
 
 status=0
 echo "--- secrets:"
-secrets=$(grep -rniE -- "$SECRET_RE" "${TARGETS[@]}" 2>/dev/null | head -20)
+secrets=$(grep -raniE -- "$SECRET_RE" "${TARGETS[@]}" 2>/dev/null | head -20)
 if [ -n "$secrets" ]; then
   printf '%s\n' "$secrets"
   echo "BLOCKED: secrets detected — remove before writing to memory."
@@ -186,7 +192,7 @@ for t in "${TARGETS[@]}"; do
 done
 figures=""
 if [ "${#FIGURE_TARGETS[@]}" -gt 0 ]; then
-  figures=$(grep -rnHiE -- "$FIGURE_RE" "${FIGURE_TARGETS[@]}" 2>/dev/null || true)
+  figures=$(grep -ranHiE -- "$FIGURE_RE" "${FIGURE_TARGETS[@]}" 2>/dev/null || true)
 fi
 ALLOWLIST="${MEMORY_FIGURE_ALLOWLIST:-$ROOT/memory/.figure-allowlist}"
 if [ -s "$ALLOWLIST" ]; then
@@ -241,7 +247,7 @@ else
   echo "none"
 fi
 echo "--- personal data (review):"
-pii=$(grep -rniE -- "$PII_RE" "${TARGETS[@]}" 2>/dev/null || true)
+pii=$(grep -raniE -- "$PII_RE" "${TARGETS[@]}" 2>/dev/null || true)
 if [ -s "$ALLOWLIST" ]; then
   allow_tmp2="$(mktemp)"
   grep -vE '^[[:space:]]*(#|$)' "$ALLOWLIST" > "$allow_tmp2"

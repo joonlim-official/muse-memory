@@ -63,6 +63,17 @@ printf 'token is %s' "$SECRET" | "$BIN/memory-egress-check" >/dev/null; check "e
 printf 'budget $12,345' | "$BIN/memory-egress-check" >/dev/null; check "egress-check figure stdin no newline" 2 $?
 printf '' | "$BIN/memory-egress-check" >/dev/null; check "egress-check empty stdin" 0 $?
 printf '\x00\x01\x02 binary garbage \xff\xfe\n' | "$BIN/memory-egress-check" >/dev/null; check "egress-check binary garbage stdin" 0 $?
+# Invalid-UTF-8 bytes on the same line must not disable detection
+# (fresh-eye review 2026-12-14: plain grep under a UTF-8 locale skipped
+# such lines entirely, returning a false clean).
+printf '\xff\xfe token is %s\n' "$SECRET" > "$TMP/badbytes-secret.txt"
+"$BIN/memory-egress-check" "$TMP/badbytes-secret.txt" >/dev/null; check "egress-check bad-bytes + secret file" 1 $?
+printf '\xff\xfe token is %s\n' "$SECRET" | "$BIN/memory-egress-check" >/dev/null; check "egress-check bad-bytes + secret stdin" 1 $?
+printf '\xff\xfe budget $12,345\n' | "$BIN/memory-egress-check" >/dev/null; check "egress-check bad-bytes + figure stdin" 2 $?
+"$BIN/memory-guard" "$TMP/badbytes-secret.txt" >/dev/null; check "memory-guard bad-bytes + secret file" 1 $?
+# Missing/unreadable explicit paths fail closed, never false-clean.
+"$BIN/memory-egress-check" "$TMP/nonexistent.txt" >/dev/null 2>&1; check "egress-check missing file fails closed" 2 $?
+"$BIN/memory-guard" "$TMP/nonexistent.txt" >/dev/null 2>&1; check "memory-guard missing path fails closed" 2 $?
 
 # Denylist literal -> review; allowlisted phone -> clean; allowlist never
 # weakens the block tier.

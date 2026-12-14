@@ -16,7 +16,7 @@
 #   expects a bank/ path; memory-guard's tree scan already excludes it).
 #   Pass --include-bank to search it explicitly when needed.
 #
-# RANKING TIERS (Joon's rule, 2026-10-18): curated pages are the canonical
+# RANKING TIERS: curated pages are the canonical
 # homes and are ALWAYS prioritized over daily logs when the keyword
 # matches. Output is emitted in tiers — curated memory, then the central
 # profile, then daily logs, then bank/ (when included) — each tier sorted
@@ -24,10 +24,10 @@
 # it ever truncates a curated home. Within the daily-log tier, each log
 # file contributes at most ONE match line (its first, with context): a
 # log can still point at the day something happened, but diary volume can
-# never outrank the curated page that owns the fact. Root cause: the
-# 2026-10-18 retrieval evaluation — accumulating daily logs' raw hit
-# counts buried curated homes (e.g. locations/372-virginia-ave.md ranked
-# 22nd for "372 Virginia" under a pile of log mentions).
+# never outrank the curated page that owns the fact. Root cause: a
+# retrieval evaluation where accumulating daily logs' raw hit counts
+# buried curated homes (e.g. a locations page for a street address
+# ranked far below a pile of log mentions of the same address).
 set -u
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
@@ -64,7 +64,7 @@ fi
 # group (0 = uncapped). Output is sorted so each tier is deterministic
 # run-to-run (rg's parallel traversal order is nondeterministic; an
 # unsorted head -80 could drop different lines on identical input — root
-# cause of the 2026-09-20 "Taekwon Kids" flaky miss, diagnosed 2026-09-23).
+# cause of an intermittent retrieval miss).
 run_group() {
   local cap="$1"; shift
   [ "$#" -gt 0 ] || return 0

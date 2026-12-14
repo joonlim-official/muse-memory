@@ -93,6 +93,50 @@ printf 'market quote: index at $12,345\n' > "$TMP/public.txt"
 "$BIN/memory-egress-check" "$TMP/public.txt" >/dev/null; check "egress-check public-pattern line exempt" 0 $?
 rm -f "$MEMORY_PUBLIC_PATTERNS"
 
+# Invalid-UTF-8 bytes combined with the review-tier filters (public
+# patterns, allowlists, denylist, finance-index exclusion). Without -a
+# on the filtering greps, a UTF-8 locale makes grep replace the stream
+# with a "binary file matches" message and the review tier silently
+# empties — figure/phone checks bypassed, rc=0 (verified 2026-12-14).
+# A POSIX locale masks the bug, so pin a UTF-8 locale for these asserts;
+# if none is installed the asserts still pin the correct exit codes,
+# just without exercising the locale-dependent path.
+UTF8_LOCALE=""
+for _loc in C.utf8 C.UTF-8 en_US.UTF-8 en_US.utf8; do
+  if [ "$(LC_ALL="$_loc" locale charmap 2>/dev/null)" = "UTF-8" ]; then
+    UTF8_LOCALE="$_loc"; break
+  fi
+done
+[ -n "$UTF8_LOCALE" ] || UTF8_LOCALE="en_US.UTF-8"
+echo "info - bad-bytes filter asserts under LC_ALL=$UTF8_LOCALE"
+printf '\xff\xfe budget $12,345\n' > "$TMP/badbytes-figure.txt"
+printf '\xff\xfe call %s\n' "$PHONE" > "$TMP/badbytes-phone.txt"
+printf '^market quote:\n' > "$MEMORY_PUBLIC_PATTERNS"
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-egress-check" "$TMP/badbytes-figure.txt" >/dev/null; check "egress-check bad-bytes figure + public-patterns" 2 $?
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-egress-check" "$TMP/badbytes-phone.txt" >/dev/null; check "egress-check bad-bytes phone + public-patterns" 2 $?
+printf 'market quote: index $99,999\n\xff\xfe budget $12,345\n' > "$TMP/badbytes-mixed.txt"
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-egress-check" "$TMP/badbytes-mixed.txt" >/dev/null; check "egress-check public line + bad-bytes figure line" 2 $?
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-egress-check" "$TMP/badbytes-secret.txt" >/dev/null; check "egress-check bad-bytes secret + public-patterns still blocks" 1 $?
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-guard" "$TMP/badbytes-figure.txt" >/dev/null; check "memory-guard bad-bytes figure + public-patterns" 2 $?
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-guard" "$TMP/badbytes-phone.txt" >/dev/null; check "memory-guard bad-bytes phone + public-patterns" 2 $?
+rm -f "$MEMORY_PUBLIC_PATTERNS"
+printf '%s\n' "$PHONE" > "$MEMORY_EGRESS_ALLOWLIST"
+printf '\xff\xfe budget $12,345 call %s\n' "$PHONE" > "$TMP/badbytes-figure-phone.txt"
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-egress-check" "$TMP/badbytes-figure-phone.txt" >/dev/null; check "egress-check bad-bytes figure + allowlisted phone" 2 $?
+printf '\xff\xfe call 555-010-9999\n' > "$TMP/badbytes-other-phone.txt"
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-egress-check" "$TMP/badbytes-other-phone.txt" >/dev/null; check "egress-check bad-bytes non-allowlisted phone + allowlist" 2 $?
+rm -f "$MEMORY_EGRESS_ALLOWLIST"
+printf '$99,999\n' > "$MEMORY_FIGURE_ALLOWLIST"
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-guard" "$TMP/badbytes-figure.txt" >/dev/null; check "memory-guard bad-bytes figure + figure allowlist" 2 $?
+rm -f "$MEMORY_FIGURE_ALLOWLIST"
+printf 'approved $88,888\n' > "$MEMORY_FINANCE_INDEX"
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-guard" "$TMP/badbytes-figure.txt" >/dev/null; check "memory-guard bad-bytes figure + finance-index filter" 2 $?
+rm -f "$MEMORY_FINANCE_INDEX"
+printf '123 Example Street\n' > "$MEMORY_EGRESS_DENYLIST"
+printf '\xff\xfe meet at 123 Example Street\n' > "$TMP/badbytes-denied.txt"
+LC_ALL="$UTF8_LOCALE" "$BIN/memory-egress-check" "$TMP/badbytes-denied.txt" >/dev/null; check "egress-check bad-bytes denylisted literal" 2 $?
+rm -f "$MEMORY_EGRESS_DENYLIST"
+
 # egress-gate wrapper
 "$BIN/egress-gate" --content-file "$TMP/clean.txt" --context "test clean" >/dev/null 2>&1; check "egress-gate clean" 0 $?
 "$BIN/egress-gate" --content-file "$TMP/secret.txt" --context "test blocked" >/dev/null 2>&1; check "egress-gate blocked" 1 $?

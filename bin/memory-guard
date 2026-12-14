@@ -115,6 +115,15 @@ fi
 # bin/memory-egress-check (both scripts deploy standalone, so there is no
 # shared file to import). Edit one, edit the other in the same change,
 # and keep tests/test_egress_gates.sh green — it pins both exit codes.
+#
+# INVARIANT: every grep in this script carries -a (treat input as text).
+# Without it, invalid-UTF-8 bytes under a UTF-8 locale make grep replace
+# the stream with a "binary file matches" message — in the -v filters
+# below (public patterns, finance index) that silently empties the
+# review tier, so figures/phones on such lines bypass the gate
+# (verified 2026-12-14 under LC_ALL=C.utf8; a POSIX locale masks it,
+# which is why the tests pin a UTF-8 locale). The same invariant holds
+# in bin/memory-egress-check.
 SECRET_RE='sk-[A-Za-z0-9]{20,}|sk_(live|test)_[A-Za-z0-9]{10,}|AIza[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_.-]{20,}|AKIA[0-9A-Z]{16}|xox[bpas]-[A-Za-z0-9-]+|ghp_[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|api[ _-]?key["'"'"' ]*[:=]["'"'"' ]*[A-Za-z0-9_.-]{16,}|password["'"'"' ]*[:=]["'"'"' ]*[^ ]+|(^|[^A-Za-z])passwd["'"'"' ]*[:=]'
 # FIGURE_RE skips bare single-dollar amounts ($5): almost always shell
 # positional parameters ($1); real figures carry 2+ digits, decimals,
@@ -197,7 +206,7 @@ fi
 ALLOWLIST="${MEMORY_FIGURE_ALLOWLIST:-$ROOT/memory/.figure-allowlist}"
 if [ -s "$ALLOWLIST" ]; then
   allow_tmp="$(mktemp)"
-  grep -vE '^[[:space:]]*(#|$)' "$ALLOWLIST" > "$allow_tmp"
+  grep -avE '^[[:space:]]*(#|$)' "$ALLOWLIST" > "$allow_tmp"
   if [ -s "$allow_tmp" ] && [ -n "$figures" ]; then
     # Whole-word + no-figure-continuation (see _allowlist_filter): a bare
     # substring match lets a short allowlisted literal mask a longer figure
@@ -206,7 +215,10 @@ if [ -s "$ALLOWLIST" ]; then
     # $338 exempting $338.50 — found 2026-11-25, when the $5,562 Taekwon
     # Kids membership line was silently dropped). The block tier above
     # never uses the allowlist.
-    figures="$(printf '%s\n' "$figures" | _allowlist_filter "$allow_tmp" || true)"
+    # Filter failure keeps the unfiltered report (fail toward review,
+    # never toward clean); awk warnings on invalid bytes are not errors.
+    _filtered="$(printf '%s\n' "$figures" | _allowlist_filter "$allow_tmp" 2>/dev/null)" \
+      && figures="$_filtered"
   fi
   rm -f "$allow_tmp"
 fi
@@ -222,7 +234,7 @@ _load_public_patterns() {
   pp_tmp="$(mktemp)"
   while IFS= read -r pp || [ -n "$pp" ]; do
     case "$pp" in \#*|'') continue;; esac
-    grep -qE -- "$pp" /dev/null 2>/dev/null
+    grep -aqE -- "$pp" /dev/null 2>/dev/null
     rc=$?
     [ "$rc" -ne 2 ] && printf '%s\n' "$pp" >> "$pp_tmp"
   done < "$pubpat"
@@ -230,14 +242,22 @@ _load_public_patterns() {
 }
 PP_FILE="$(_load_public_patterns)"
 _exclude_public() { # stdin -> stdout minus lines matching public patterns
-  if [ -n "${PP_FILE:-}" ]; then grep -vE -f "$PP_FILE" || true
+  # A filter error (grep rc>1) passes the input through unfiltered: a
+  # broken filter must never empty the review tier. rc=1 (every line
+  # matched a public pattern) legitimately empties it.
+  if [ -n "${PP_FILE:-}" ]; then
+    local _in _out _rc
+    _in="$(cat)"
+    _out="$(printf '%s\n' "$_in" | grep -avE -f "$PP_FILE")"; _rc=$?
+    if [ "$_rc" -le 1 ]; then printf '%s' "$_out"; else printf '%s' "$_in"; fi
   else cat; fi
 }
 [ -n "$figures" ] && figures="$(printf '%s\n' "$figures" | _exclude_public)"
 [ -n "$figures" ] && figures="$(printf '%s\n' "$figures" | head -20)"
 # The finance index holds user-approved dated headline facts — not a leak.
 if [ -n "$figures" ]; then
-  figures="$(printf '%s\n' "$figures" | grep -vF -e "$FINANCE_INDEX:" || true)"
+  _filtered="$(printf '%s\n' "$figures" | grep -avF -e "$FINANCE_INDEX:")"; _grc=$?
+  [ "$_grc" -le 1 ] && figures="$_filtered"
 fi
 if [ -n "$figures" ]; then
   printf '%s\n' "$figures"
@@ -250,13 +270,14 @@ echo "--- personal data (review):"
 pii=$(grep -raniE -- "$PII_RE" "${TARGETS[@]}" 2>/dev/null || true)
 if [ -s "$ALLOWLIST" ]; then
   allow_tmp2="$(mktemp)"
-  grep -vE '^[[:space:]]*(#|$)' "$ALLOWLIST" > "$allow_tmp2"
+  grep -avE '^[[:space:]]*(#|$)' "$ALLOWLIST" > "$allow_tmp2"
   if [ -s "$allow_tmp2" ] && [ -n "$pii" ]; then
     # Whole-word + no-figure-continuation, same rule as the figure tier
     # above (see _allowlist_filter): a short allowlisted literal must not
     # exempt a longer value sharing its prefix or continuing it with a
     # decimal/comma.
-    pii="$(printf '%s\n' "$pii" | _allowlist_filter "$allow_tmp2" || true)"
+    _filtered="$(printf '%s\n' "$pii" | _allowlist_filter "$allow_tmp2" 2>/dev/null)" \
+      && pii="$_filtered"
   fi
   rm -f "$allow_tmp2"
 fi

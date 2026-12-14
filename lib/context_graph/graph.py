@@ -200,7 +200,8 @@ class ContextGraph:
         Merge rule: empty summary/aliases/timestamp/ref_path keep the
         stored values, so partial re-ingests never erase richer data;
         title/source/metadata always update. The FTS row is rewritten
-        from the incoming values. Secret/balance-shaped payloads are
+        from the merged values, so searchability survives partial
+        re-ingests too. Secret/balance-shaped payloads are
         refused with ValueError before anything is written.
         """
         if node_type not in NODE_TYPES:
@@ -226,10 +227,13 @@ class ContextGraph:
             """,
             (node_id, node_type, title.strip(), summary.strip(), aliases.strip(), source, timestamp, ref_path, meta_json, now),
         )
+        merged = self.conn.execute(
+            "SELECT title, aliases, summary FROM nodes WHERE id = ?", (node_id,)
+        ).fetchone()
         self.conn.execute("DELETE FROM nodes_fts WHERE id = ?", (node_id,))
         self.conn.execute(
             "INSERT INTO nodes_fts (id, title, aliases, summary) VALUES (?, ?, ?, ?)",
-            (node_id, title.strip(), aliases.strip(), summary.strip()),
+            (node_id, merged[0], merged[1], merged[2]),
         )
         return node_id
 

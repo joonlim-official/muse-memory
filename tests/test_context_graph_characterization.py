@@ -67,6 +67,19 @@ class TestMergeSemantics(unittest.TestCase):
                 ctx = g.query_context("topic:a")
                 self.assertEqual(ctx["by_type"]["topic"][0]["summary"], "second")
 
+    def test_partial_reingest_keeps_searchability(self) -> None:
+        # Fresh-eye review 2026-12-14: the FTS row was rewritten from
+        # incoming (empty) values, so a partial re-ingest preserved the
+        # stored summary but erased it from search.
+        with tempfile.TemporaryDirectory() as tmp:
+            with ContextGraph(Path(tmp) / "g.db") as g:
+                g.upsert_node("topic:a", "topic", "Alpha",
+                              summary="gardening soil", aliases="al")
+                g.upsert_node("topic:a", "topic", "Alpha Renamed")
+                for query in ("gardening", "al"):
+                    ctx = g.query_context(query, semantic_fallback=False)
+                    self.assertEqual([a["id"] for a in ctx["anchors"]], ["topic:a"], query)
+
     def test_edge_weight_keeps_max(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with ContextGraph(Path(tmp) / "g.db") as g:

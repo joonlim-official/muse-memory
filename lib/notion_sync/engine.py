@@ -115,9 +115,6 @@ class _RollbackJournal:
     def note_local_create(self, abs_p):
         self._entries.append(("local_create", abs_p))
 
-    def note_remote_replace(self, page_id, orig_api_blocks):
-        self._entries.append(("remote_replace", (page_id, orig_api_blocks)))
-
     def note_remote_update(self, block_id, orig_update_payload):
         """orig_update_payload: update_block payload restoring the content."""
         self._entries.append(("remote_update", (block_id, orig_update_payload)))
@@ -149,10 +146,6 @@ class _RollbackJournal:
                 elif kind == "local_create":
                     if os.path.exists(payload):
                         os.remove(payload)
-                elif kind == "remote_replace":
-                    page_id, orig_api = payload
-                    engine.tp.replace_blocks(
-                        page_id, tp.notion_to_blocks(orig_api))
                 elif kind == "remote_update":
                     block_id, orig_payload = payload
                     engine.tp.update_block(block_id, orig_payload)
@@ -208,10 +201,11 @@ class SyncState:
 
     # -- base snapshots (the "base" of the three-way merge) ----------------
     def base_path(self, rel):
-        # keep directory structure under base/ for debuggability
+        """Path of rel's base snapshot (directory structure kept for debuggability)."""
         return os.path.join(self.cfg.base_dir, rel)
 
     def read_base(self, rel):
+        """Base snapshot text for rel, or None if never synced."""
         try:
             with open(self.base_path(rel), "r", encoding="utf-8") as f:
                 return f.read()
@@ -237,6 +231,7 @@ class SyncState:
 
     # -- persistence -------------------------------------------------------
     def save(self):
+        """Persist pages/conflicts/snapshots/deletions JSON, each atomically."""
         _write_json_atomic(self.cfg.pages_file, self.pages)
         _write_json_atomic(self.cfg.conflicts_file, self.conflicts)
         _write_json_atomic(self.cfg.snapshots_file, self.snapshots)
@@ -318,6 +313,13 @@ SNAPSHOT_TITLE_PREFIX = "Memory backup \u2014 "  # "Memory backup — YYYY-MM-DD
 
 
 class Plan:
+    """The full sync decision for one run, computed before any write.
+
+    Each list is one row of the decision matrix in the module docstring.
+    A plan is applied only when actionable() — any conflict, hold, block,
+    error, or unreviewed deletion means nothing is written at all.
+    """
+
     def __init__(self):
         self.push = []        # relpaths: local-only change -> Notion
         self.pull = []        # relpaths: remote-only change -> local
@@ -331,10 +333,12 @@ class Plan:
         self.clean = 0
 
     def actionable(self):
+        """True when the plan may be applied (all-or-nothing gate)."""
         return not (self.conflicts or self.holds or self.blocks
                     or self.errors or self.deletions)
 
     def summary(self):
+        """Counts per decision bucket, for reports and the CLI."""
         return {
             "push": len(self.push), "pull": len(self.pull),
             "new_local": len(self.new_local), "adopt": len(self.adopt),
@@ -346,6 +350,13 @@ class Plan:
 
 
 class Engine:
+    """Three-way sync between local markdown files and Notion pages.
+
+    transport is a NotionTransport (real) or FakeNotionTransport (tests);
+    guard_check(text) -> GUARD_OK/GUARD_SECRET/GUARD_REVIEW scans content
+    crossing the boundary in either direction (default: bin/memory-guard).
+    """
+
     def __init__(self, cfg: Config, transport, guard_check=None):
         self.cfg = cfg
         self.tp = transport
@@ -382,6 +393,7 @@ class Engine:
         return found
 
     def read_local(self, abs_p):
+        """Read a managed local file as UTF-8 text."""
         with open(abs_p, "r", encoding="utf-8") as f:
             return f.read()
 
@@ -436,7 +448,14 @@ class Engine:
 
     # -- planning -------------------------------------------------------
     def plan(self):
-        """Compute the full sync plan. No writes happen here."""
+        """Compute the full sync plan. No writes happen here.
+
+        Sub-steps, in order: record pull errors/deletions, three-way
+        compare mapped files, collect new local files, validate adoption
+        candidates, then guard-scan everything headed outbound. The
+        guard scans run last so a blocked/hold verdict can still pull a
+        relpath out of push/new_local before anything is applied.
+        """
         local_files = self.discover_local()
         remote, unmapped, pull_errors = self.pull_remote()
         plan = Plan()
@@ -446,8 +465,16 @@ class Engine:
                     plan.deletions.append(rel)
             else:
                 plan.errors.append((rel, reason))
+        self._plan_mapped(plan, local_files, remote)
+        self._plan_new_local(plan, local_files, remote)
+        self._plan_adoptions(plan, local_files, unmapped)
+        plan.push = self._guard_outgoing_list(plan, local_files, plan.push)
+        plan.new_local = self._guard_outgoing_list(
+            plan, local_files, plan.new_local)
+        return plan, local_files, remote
 
-        # three-way compare for every mapped file present on both sides
+    def _plan_mapped(self, plan, local_files, remote):
+        """Decision-matrix rows for files present on both sides."""
         for rel in sorted(set(local_files) & set(remote)):
             page_id, blocks = remote[rel]
             try:
@@ -487,7 +514,8 @@ class Engine:
             else:
                 plan.conflicts.append(rel)
 
-        # local files with no mapping -> create pages
+    def _plan_new_local(self, plan, local_files, remote):
+        """Local files with no mapping -> create pages."""
         for rel in sorted(set(local_files) - set(remote)
                           - {r for r, _ in plan.errors}):
             if rel in self.state.pages:
@@ -495,7 +523,8 @@ class Engine:
                 continue
             plan.new_local.append(rel)
 
-        # unmapped hub children -> adoption candidates
+    def _plan_adoptions(self, plan, local_files, unmapped):
+        """Unmapped hub children -> adoption candidates (validated + guard-scanned)."""
         seen_titles = {}
         existing_rels = set(local_files) | set(self.state.pages)
         for page_id, title in unmapped:
@@ -524,39 +553,30 @@ class Engine:
             else:
                 plan.holds.append((title, "incoming content needs human review"))
 
-        # outgoing guard scan for pushes (fail-closed on secrets)
-        for rel in list(plan.push):
-            try:
-                text = self.read_local(local_files[rel])
-            except OSError as e:
-                plan.errors.append((rel, f"read failed: {e}"))
-                plan.push.remove(rel)
-                continue
-            verdict = self._guard_outgoing(rel, text)
-            if verdict == GUARD_SECRET:
-                plan.blocks.append((rel, "outgoing content blocked by guard"))
-                plan.push.remove(rel)
-            elif verdict == GUARD_REVIEW:
-                plan.holds.append((rel, "outgoing content needs human review"))
-                plan.push.remove(rel)
-        for rel in list(plan.new_local):
-            try:
-                text = self.read_local(local_files[rel])
-            except OSError as e:
-                plan.errors.append((rel, f"read failed: {e}"))
-                plan.new_local.remove(rel)
-                continue
-            verdict = self._guard_outgoing(rel, text)
-            if verdict == GUARD_SECRET:
-                plan.blocks.append((rel, "outgoing content blocked by guard"))
-                plan.new_local.remove(rel)
-            elif verdict == GUARD_REVIEW:
-                plan.holds.append((rel, "outgoing content needs human review"))
-                plan.new_local.remove(rel)
+    def _guard_outgoing_list(self, plan, local_files, rels):
+        """Guard-scan outbound relpaths; return those still allowed to go.
 
-        return plan, local_files, remote
+        Fail-closed: secret verdicts move the relpath to plan.blocks,
+        review verdicts to plan.holds, unreadable files to plan.errors.
+        """
+        kept = []
+        for rel in rels:
+            try:
+                text = self.read_local(local_files[rel])
+            except OSError as e:
+                plan.errors.append((rel, f"read failed: {e}"))
+                continue
+            verdict = self._guard_outgoing(rel, text)
+            if verdict == GUARD_SECRET:
+                plan.blocks.append((rel, "outgoing content blocked by guard"))
+            elif verdict == GUARD_REVIEW:
+                plan.holds.append((rel, "outgoing content needs human review"))
+            else:
+                kept.append(rel)
+        return kept
 
     def _guard_incoming(self, _rel, text):
+        """Guard verdict for content arriving from Notion (fail-closed)."""
         try:
             return self.guard(text)
         except SyncError:
@@ -565,6 +585,12 @@ class Engine:
             raise SyncError(f"guard check failed: {e}")
 
     def _guard_outgoing(self, _rel, text):
+        """Guard verdict for content headed to Notion.
+
+        Same scan as incoming today; kept as a separate name so the two
+        directions can diverge (e.g. stricter outbound rules) without
+        touching call sites.
+        """
         return self._guard_incoming(_rel, text)
 
     # -- incremental push -------------------------------------------------
@@ -741,6 +767,7 @@ class Engine:
         return "updated"
 
     def _write_local(self, abs_p, text):
+        """Write a local file atomically (tmp + rename, same directory)."""
         tmp = abs_p + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(text)
@@ -748,6 +775,7 @@ class Engine:
 
     # -- snapshot -------------------------------------------------------
     def local_date(self):
+        """Today's date (YYYY-MM-DD) in the configured timezone, UTC fallback."""
         from datetime import datetime, timezone
         try:
             from zoneinfo import ZoneInfo
@@ -874,12 +902,14 @@ class Engine:
         return 0, report
 
     def _record_conflicts(self, plan):
+        """Persist conflict records (deduped) for human resolution."""
         for rel in plan.conflicts:
             rec = {"relpath": rel, "page_id": self.state.pages.get(rel)}
             if rec not in self.state.conflicts:
                 self.state.conflicts.append(rec)
 
     def _record_deletions(self, plan):
+        """Persist remote-deletion records so they report once, not every run."""
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc).isoformat()
         for rel in plan.deletions:

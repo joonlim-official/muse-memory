@@ -77,7 +77,7 @@ Fill in `MEMORY.md` and `personalization.md`, then schedule the daily collect jo
 
 ## Measured
 
-As of 2026-12-14: ~6,100 lines across `bin/` + `lib/`, Python 3 standard library only, zero third-party dependencies in the shipped code (the notion-sync test suite additionally needs `pytest` to run). The test suite runs **92 checks, all passing, in about five seconds** — 69 notion-sync reconciliation tests, 17 context-graph tests, 6 shell suites (audit, trace rotation, places index, egress gate exit codes) — with no credentials, no network, and no live store; every suite builds fixtures in temp directories. What the suite does not prove is listed in [ARCHITECTURE.md](ARCHITECTURE.md#validation).
+As of 2026-12-19: ~6,100 lines across `bin/` + `lib/`, Python 3 standard library only, zero third-party dependencies in the shipped code (the notion-sync test suite additionally needs `pytest` to run). The test suite runs **92 checks, all passing, in about five seconds** — 69 notion-sync reconciliation tests, 17 context-graph tests, 6 shell suites (audit, trace rotation, places index, egress gate exit codes) — with no credentials, no network, and no live store; every suite builds fixtures in temp directories. What the suite does not prove is listed in [ARCHITECTURE.md](ARCHITECTURE.md#validation).
 
 ## Layout
 

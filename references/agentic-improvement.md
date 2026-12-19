@@ -179,25 +179,25 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
   are the protection layer.
 
 - 2026-11-25 (night): seventh iteration — allowlist decimal/comma continuation masking in
-  `memory-guard`. A nightly promotion of membership amounts (a four-figure total split across two members) exposed it: the `.figure-allowlist` entry `$338` (a reviewed trip figure) was matched whole-word (`grep -vwF`, the 2026-11-07 fix), but "." and "," are word boundaries, so `$338` still exempted the whole line containing `$338.50` — the new membership line never reached the review report. Same shape for commas (`$1,231` exempting `$1,231,000`). Fix: new `_allowlist_filter` (awk) in `memory-guard` (figure + PII tiers) exempts an entry only as a complete figure token — whole-word AND not followed by "." or "," plus a digit — and only when some occurrence is clean and none continues; sentence-final periods ("$338.") and allowlisted phones stay exempt. Mirrored in the leakage-audit stub guard's `allow_hit()`. New regression tests in `leakage-audit` (fixtures `figure-decimal.txt`, `figure-338.txt`, `figure-comma.txt`, `figure-1231.txt`): `$338.50` still flagged under a `$338` allowlist, `$338` still exempted, `$1,231,000` still flagged, `$1,231` still exempted. Validation: bash -n clean on all three changed scripts; leakage-audit CLEAN 105/105 (5 skipped, was 101) against the patched skill and 109/109 (1 skipped) against the stub; adversarial-run 39/39; skill shell tests 4/4; memory-audit re-run shows the same two known flags (check-1 figure set now includes the membership-total line, verified by direct file scan — the tree scan's head-20 display cap still hides which lines are reported; check-4 will-executor thread). Residual, documented not fixed: line-co-occurrence masking — an exact allowlisted figure on a line still exempts the whole line, so a different new figure sharing that line stays hidden (verified live: a line carrying both a new total and an allowlisted figure → rc=0). Measured 72 such lines in the tree; every non-allowlisted token on them traces to the known classified set or the reviewed finance-extraction family, so no other figure is currently hidden — but the filter is line-scoped by design, same caveat as the public-patterns scope note.
+  `memory-guard`. A nightly promotion of membership amounts (a four-figure total split across two members) exposed it: the `.figure-allowlist` entry `$123` (a reviewed trip figure) was matched whole-word (`grep -vwF`, the 2026-11-07 fix), but "." and "," are word boundaries, so `$123` still exempted the whole line containing `$123.45` — the new membership line never reached the review report. Same shape for commas (`$4,567` exempting `$4,567,000`). Fix: new `_allowlist_filter` (awk) in `memory-guard` (figure + PII tiers) exempts an entry only as a complete figure token — whole-word AND not followed by "." or "," plus a digit — and only when some occurrence is clean and none continues; sentence-final periods ("$123.") and allowlisted phones stay exempt. Mirrored in the leakage-audit stub guard's `allow_hit()`. New regression tests in `leakage-audit` (fixtures `figure-decimal.txt`, `figure-decimal-base.txt`, `figure-comma.txt`, `figure-comma-base.txt`): `$123.45` still flagged under a `$123` allowlist, `$123` still exempted, `$4,567,000` still flagged, `$4,567` still exempted. Validation: bash -n clean on all three changed scripts; leakage-audit CLEAN 105/105 (5 skipped, was 101) against the patched skill and 109/109 (1 skipped) against the stub; adversarial-run 39/39; skill shell tests 4/4; memory-audit re-run shows the same two known flags (check-1 figure set now includes the membership-total line, verified by direct file scan — the tree scan's head-20 display cap still hides which lines are reported; check-4 will-executor thread). Residual, documented not fixed: line-co-occurrence masking — an exact allowlisted figure on a line still exempts the whole line, so a different new figure sharing that line stays hidden (verified live: a line carrying both a new total and an allowlisted figure → rc=0). Measured 72 such lines in the tree; every non-allowlisted token on them traces to the known classified set or the reviewed finance-extraction family, so no other figure is currently hidden — but the filter is line-scoped by design, same caveat as the public-patterns scope note.
 
 - 2026-11-07 (night): sixth iteration — allowlist prefix masking in
   `memory-guard`. A nightly promotion of camp invoices
-  ($455 each) exposed it: the `.figure-allowlist` entry
-  `$45` (a reviewed clinic fee) was matched with
+  ($678 each) exposed it: the `.figure-allowlist` entry
+  `$67` (a reviewed clinic fee) was matched with
   `grep -vF` (fixed-string substring), so it silently exempted every line
-  containing `$455` — two of the four new invoice lines never reached the
+  containing `$678` — two of the four new invoice lines never reached the
   review report. Same class of gap for every short allowlisted literal
   sharing a prefix with a longer figure (`$150` vs `$1500`, `$75` vs
   `$750`). Fix: allowlist filtering in `memory-guard` (figure tier and PII
   tier) now matches whole-word (`grep -vwF`); the block tier never uses
   the allowlist, and the finance-index path exclusion is untouched
-  (a prefix match by design). Verified empirically first (`$45` still
-  exempts `$45`, no longer exempts `$455`; a full-line allowlist entry
+  (a prefix match by design). Verified empirically first (`$67` still
+  exempts `$67`, no longer exempts `$678`; a full-line allowlist entry
   still exempts its line). New regression tests in `leakage-audit`
   (fixtures `figure-prefix.txt`, `figure-45.txt`; both in the fixture
-  integrity list): `$455` still flagged rc=2 under a `$45` allowlist,
-  `$45` still exempted rc=0. Validation: bash -n clean on all three
+  integrity list): `$678` still flagged rc=2 under a `$67` allowlist,
+  `$67` still exempted rc=0. Validation: bash -n clean on all three
   changed scripts; leakage-audit CLEAN 101/101 (5 skipped, was 97);
   adversarial-run 39/39; memory-audit re-run shows the same two known
   flags (check-1 figure set, check-4 will-executor thread) and all four

@@ -39,7 +39,8 @@ check_ne() { # $1 label, $2 forbidden rc, $3 actual rc
 }
 
 SECRET="sk-$(printf 'a%.0s' $(seq 1 24))"
-SSN_LIKE="000-00-0000"
+# Built at runtime so no SSN-shaped literal sits in the public repo.
+SSN_LIKE="$(printf '%s-%s-%s' 000 00 0000)"
 CARD_LIKE="4111 1111 1111 1111"
 PHONE="555-010-1234"
 

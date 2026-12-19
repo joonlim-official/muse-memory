@@ -46,8 +46,8 @@
 #   they are actually called); those tokens join the title tokens in
 #   key 1. A 25-query cold-agent probe set (org/club/program names as
 #   an agent would search them) scored HIT@3 0.480 / MRR 0.442 under
-#   v2.2 — acronym and alternate-name searches (MVLA, Cal North ODP,
-#   NorCal, Labels and Annotations) did not route to their homes.
+#   v2.2 — acronym and alternate-name searches (club acronyms,
+#   regional program names, team names) did not route to their homes.
 #   Suite bumped to v2.3; recorded in the query changelog.
 #
 # Usage v1: memory-retrieval-test <query-file> [memory-root]
@@ -59,7 +59,7 @@
 #             [--memory-root <dir>]
 #   query-file: JSONL, one object per line:
 #     {"id":"p01","query":"...","stratum":"person",
-#      "expected":["people/anuj"],"rationale":"...",
+#      "expected":["people/alex"],"rationale":"...",
 #      "added":"2026-09-23","suite_version":"v2","split":"dev"}
 #   expected is a ranked list of file-path substrings (ranked for the
 #   ambiguous stratum, single-element otherwise, [] for abstention).

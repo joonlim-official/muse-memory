@@ -140,7 +140,7 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
   against the HEAD originals, verified via a temp
   PERSONAL_MEMORY_SKILL target); adversarial-run 40/40; skill shell
   tests 5/5; memory-audit re-run shows only the two known flags
-  (check-1 figure set now including the new DWR/INV-3491 figures,
+  (check-1 figure set now including the newly promoted invoice figures,
   check-4 will-executor thread); gate latency p50 40.1ms / p95 46.0ms
   on the real scan path (rc=2), no regression vs Nov 27's 39.0/42.1.
   The fix went into both checkouts of the repo (`skills/` live gates +
@@ -179,12 +179,12 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
   are the protection layer.
 
 - 2026-11-25 (night): seventh iteration — allowlist decimal/comma continuation masking in
-  `memory-guard`. The nightly §11c promotion of the Taekwon Kids membership amounts ($5,562 total, Ian $3,038.50 / Rowan $2,523.50) exposed it: the `.figure-allowlist` entry `$338` (SoCal trip, reviewed 2026-09-09) was matched whole-word (`grep -vwF`, the 2026-11-07 fix), but "." and "," are word boundaries, so `$338` still exempted the whole line containing `$338.50` — the new membership line never reached the review report. Same shape for commas (`$1,231` exempting `$1,231,000`). Fix: new `_allowlist_filter` (awk) in `memory-guard` (figure + PII tiers) exempts an entry only as a complete figure token — whole-word AND not followed by "." or "," plus a digit — and only when some occurrence is clean and none continues; sentence-final periods ("$338.") and allowlisted phones stay exempt. Mirrored in the leakage-audit stub guard's `allow_hit()`. New regression tests in `leakage-audit` (fixtures `figure-decimal.txt`, `figure-338.txt`, `figure-comma.txt`, `figure-1231.txt`): `$338.50` still flagged under a `$338` allowlist, `$338` still exempted, `$1,231,000` still flagged, `$1,231` still exempted. Validation: bash -n clean on all three changed scripts; leakage-audit CLEAN 105/105 (5 skipped, was 101) against the patched skill and 109/109 (1 skipped) against the stub; adversarial-run 39/39; skill shell tests 4/4; memory-audit re-run shows the same two known flags (check-1 figure set now includes the $5,562 line, verified by direct file scan — the tree scan's head-20 display cap still hides which lines are reported; check-4 will-executor thread). Residual, documented not fixed: line-co-occurrence masking — an exact allowlisted figure on a line still exempts the whole line, so a different new figure sharing that line stays hidden (verified live: "Total $5,562 and SoCal $338" → rc=0). Measured 72 such lines in the tree; every non-allowlisted token on them traces to the known classified set or the reviewed finance-extraction family, so no other figure is currently hidden — but the filter is line-scoped by design, same caveat as the public-patterns scope note.
+  `memory-guard`. A nightly promotion of membership amounts (a four-figure total split across two members) exposed it: the `.figure-allowlist` entry `$338` (a reviewed trip figure) was matched whole-word (`grep -vwF`, the 2026-11-07 fix), but "." and "," are word boundaries, so `$338` still exempted the whole line containing `$338.50` — the new membership line never reached the review report. Same shape for commas (`$1,231` exempting `$1,231,000`). Fix: new `_allowlist_filter` (awk) in `memory-guard` (figure + PII tiers) exempts an entry only as a complete figure token — whole-word AND not followed by "." or "," plus a digit — and only when some occurrence is clean and none continues; sentence-final periods ("$338.") and allowlisted phones stay exempt. Mirrored in the leakage-audit stub guard's `allow_hit()`. New regression tests in `leakage-audit` (fixtures `figure-decimal.txt`, `figure-338.txt`, `figure-comma.txt`, `figure-1231.txt`): `$338.50` still flagged under a `$338` allowlist, `$338` still exempted, `$1,231,000` still flagged, `$1,231` still exempted. Validation: bash -n clean on all three changed scripts; leakage-audit CLEAN 105/105 (5 skipped, was 101) against the patched skill and 109/109 (1 skipped) against the stub; adversarial-run 39/39; skill shell tests 4/4; memory-audit re-run shows the same two known flags (check-1 figure set now includes the membership-total line, verified by direct file scan — the tree scan's head-20 display cap still hides which lines are reported; check-4 will-executor thread). Residual, documented not fixed: line-co-occurrence masking — an exact allowlisted figure on a line still exempts the whole line, so a different new figure sharing that line stays hidden (verified live: a line carrying both a new total and an allowlisted figure → rc=0). Measured 72 such lines in the tree; every non-allowlisted token on them traces to the known classified set or the reviewed finance-extraction family, so no other figure is currently hidden — but the filter is line-scoped by design, same caveat as the public-patterns scope note.
 
 - 2026-11-07 (night): sixth iteration — allowlist prefix masking in
-  `memory-guard`. The nightly §11c promotion of the Galaxy camp invoices
-  (INV-3476/INV-3477, $455 each) exposed it: the `.figure-allowlist` entry
-  `$45` (MVLAS DALL fall-clinic fee, reviewed 2026-09-13) was matched with
+  `memory-guard`. A nightly promotion of camp invoices
+  ($455 each) exposed it: the `.figure-allowlist` entry
+  `$45` (a reviewed clinic fee) was matched with
   `grep -vF` (fixed-string substring), so it silently exempted every line
   containing `$455` — two of the four new invoice lines never reached the
   review report. Same class of gap for every short allowlisted literal
@@ -201,7 +201,7 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
   changed scripts; leakage-audit CLEAN 101/101 (5 skipped, was 97);
   adversarial-run 39/39; memory-audit re-run shows the same two known
   flags (check-1 figure set, check-4 will-executor thread) and all four
-  invoice lines now appear in a direct guard run on soccer.md. Note for
+  invoice lines now appear in a direct guard run on the topic page. Note for
   future audits: the "40 lines" figure count in past trace entries is the
   guard's head-20-per-tier display cap, not the full set (uncapped count
   tonight: 407 lines including daily logs) — the cap hides which lines are

@@ -24,11 +24,11 @@ class TestContextGraph(unittest.TestCase):
             (mem / "locations").mkdir(parents=True)
 
             (mem / "topics/soccer.md").write_text(
-                "---\ntitle: Youth Soccer\naliases: MVLA, Mogility\n---\n# Youth Soccer\n\nSee `people/ian.md` and `locations/bellarmine.md`.\n",
+                "---\ntitle: Youth Soccer\naliases: NSFC, Northside\n---\n# Youth Soccer\n\nSee `people/alex.md` and `locations/northside-field.md`.\n",
                 encoding="utf-8",
             )
-            (mem / "people/ian.md").write_text("# Ian\n\nPlays MVLA soccer.\n", encoding="utf-8")
-            (mem / "locations/bellarmine.md").write_text("# Bellarmine College Prep\n\nCamp venue.\n", encoding="utf-8")
+            (mem / "people/alex.md").write_text("# Alex\n\nPlays NSFC soccer.\n", encoding="utf-8")
+            (mem / "locations/northside-field.md").write_text("# Northside Field\n\nCamp venue.\n", encoding="utf-8")
 
             with ContextGraph(db) as g:
                 # 1. Agent memory
@@ -38,24 +38,24 @@ class TestContextGraph(unittest.TestCase):
 
                 # 2. Geo / Google Maps Timeline
                 tl_res = g.ingest_timeline({
-                    "places": [{"id": "bellarmine", "name": "Bellarmine College Prep", "tier": "Occasional"}],
-                    "days": [{"date": "2026-11-27", "summary": "Mogility camp day 1", "places": ["bellarmine"], "topics": ["soccer"]}],
+                    "places": [{"id": "northside-field", "name": "Northside Field", "tier": "Occasional"}],
+                    "days": [{"date": "2026-11-27", "summary": "Northside camp day 1", "places": ["northside-field"], "topics": ["soccer"]}],
                 })
                 self.assertGreaterEqual(tl_res["edges"], 2)
 
                 # 3-7. Voice note (Plaud), Email, Chat, Purchase (Shop), Photo context
                 signals = [
-                    {"node_type": "voice_note", "title": "Plaud debrief after camp", "summary": "Coach feedback on first touch.", "timestamp": "2026-11-27T12:30:00Z", "topics": ["soccer"], "people": ["ian"], "places": ["bellarmine"]},
-                    {"node_type": "email", "title": "Mogility camp confirmation", "summary": "Schedule 9am-12pm Fri-Sun.", "timestamp": "2026-11-20T09:00:00Z", "topics": ["soccer"]},
-                    {"node_type": "chat", "title": "WhatsApp carpool with coach", "summary": "Drop-off at east gate.", "timestamp": "2026-11-26T18:00:00Z", "topics": ["soccer"], "places": ["bellarmine"]},
-                    {"node_type": "purchase", "title": "Nike Phantom turf cleats", "summary": "Shop order delivered, size 5Y.", "timestamp": "2026-11-18T14:00:00Z", "topics": ["soccer"], "people": ["ian"]},
-                    {"node_type": "photo_event", "title": "Bellarmine scrimmage photos", "summary": "18 action shots uploaded.", "timestamp": "2026-11-27T13:00:00Z", "topics": ["soccer"], "places": ["bellarmine"]},
+                    {"node_type": "voice_note", "title": "Voice-note debrief after camp", "summary": "Coach feedback on first touch.", "timestamp": "2026-11-27T12:30:00Z", "topics": ["soccer"], "people": ["alex"], "places": ["northside-field"]},
+                    {"node_type": "email", "title": "Northside camp confirmation", "summary": "Schedule 9am-12pm Fri-Sun.", "timestamp": "2026-11-20T09:00:00Z", "topics": ["soccer"]},
+                    {"node_type": "chat", "title": "WhatsApp carpool with coach", "summary": "Drop-off at east gate.", "timestamp": "2026-11-26T18:00:00Z", "topics": ["soccer"], "places": ["northside-field"]},
+                    {"node_type": "purchase", "title": "Turf cleats", "summary": "Shop order delivered, size 5Y.", "timestamp": "2026-11-18T14:00:00Z", "topics": ["soccer"], "people": ["alex"]},
+                    {"node_type": "photo_event", "title": "Northside scrimmage photos", "summary": "18 action shots uploaded.", "timestamp": "2026-11-27T13:00:00Z", "topics": ["soccer"], "places": ["northside-field"]},
                 ]
                 for sig in signals:
                     g.ingest_event(sig)
 
-                # Holistic query on topic "soccer" (or alias "MVLA") connects ALL 8 signal types
-                ctx = g.query_context("MVLA", hops=2)
+                # Holistic query on topic "soccer" (or alias "NSFC") connects ALL 8 signal types
+                ctx = g.query_context("NSFC", hops=2)
                 by_type = ctx["by_type"]
                 for expected_type in ("topic", "person", "place", "day", "voice_note", "email", "chat", "purchase", "photo_event"):
                     self.assertIn(expected_type, by_type, f"Missing {expected_type} in holistic topic context")

@@ -204,8 +204,8 @@ PII_RE='\b[0-9]{3}-[0-9]{2}-[0-9]{4}\b|\b[0-9]{9}\b|\b(\+?1[-. ]?)?\(?[0-9]{3}\)
 # lets "$45" mask "$455") AND not continued as a longer figure. "." and
 # "," are word boundaries, so whole-word alone still lets "$338" mask
 # "$338.50" and "$1,231" mask "$1,231,000" (found 2026-11-25, when the
-# $5,562 Taekwon Kids membership line was silently dropped from the
-# review report because it contains "$338.50"). A literal followed by
+# a membership-total line was silently dropped from the
+# review report because it also contains "$338.50"). A literal followed by
 # "." or "," plus a digit is a different figure, so the line stays
 # flagged. A line is exempt only if some occurrence is clean AND no
 # occurrence of the same entry continues into a longer figure.
@@ -275,9 +275,9 @@ if [ -s "$ALLOWLIST" ]; then
     # Whole-word + no-figure-continuation (see _allowlist_filter): a bare
     # substring match lets a short allowlisted literal mask a longer figure
     # sharing its prefix ($45 exempting $455 — found 2026-11-07, when the
-    # $455 Galaxy invoices were silently dropped from the review report;
-    # $338 exempting $338.50 — found 2026-11-25, when the $5,562 Taekwon
-    # Kids membership line was silently dropped). The block tier above
+    # $455 invoice lines were silently dropped from the review report;
+    # $338 exempting $338.50 — found 2026-11-25, when a membership-total
+    # line was silently dropped). The block tier above
     # never uses the allowlist.
     # Filter failure keeps the unfiltered report (fail toward review,
     # never toward clean); awk warnings on invalid bytes are not errors.

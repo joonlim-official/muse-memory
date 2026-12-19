@@ -12,10 +12,10 @@ mkdir -p "$TMP/memory/topics" "$TMP/memory/trace"
 cat > "$TMP/memory/topics/soccer.md" <<'EOF'
 ---
 title: Youth Soccer & Futsal
-aliases: MVLA, Cal North ODP
+aliases: NSFC, Regional ODP
 ---
 # Soccer
-Covers: MVLA, NorCal, Mogility
+Covers: NSFC, Regional, Northside
 EOF
 
 cat > "$TMP/memory/personalization.md" <<'EOF'
@@ -28,7 +28,7 @@ EOF
 {
   echo "# Trace"
   for i in $(seq 1 15); do
-    echo "- [misc] new |fact| — living trust MVLA mention $i (src: chat, 2026-08-10)"
+    echo "- [misc] new |fact| — living trust NSFC mention $i (src: chat, 2026-08-10)"
   done
   echo "- [family] open |context| — Unresolved old question (src: chat, 2026-08-10)"
   echo "- [misc] new |fact| — Recent entry (src: chat, 2026-11-27)"
@@ -36,7 +36,7 @@ EOF
 
 cat > "$TMP/queries.jsonl" <<'EOF'
 {"id":"q1","query":"living trust","stratum":"fact","expected":["personalization.md"],"rationale":"H2 subsection heading boost beats trace volume","added":"2026-11-27","suite_version":"v2.4","split":"dev"}
-{"id":"q2","query":"MVLA","stratum":"topic","expected":["topics/soccer.md"],"rationale":"YAML aliases + Covers match class 1","added":"2026-11-27","suite_version":"v2.4","split":"dev"}
+{"id":"q2","query":"NSFC","stratum":"topic","expected":["topics/soccer.md"],"rationale":"YAML aliases + Covers match class 1","added":"2026-11-27","suite_version":"v2.4","split":"dev"}
 EOF
 
 # 1. Verify v2.4 retrieval passes both queries at rank 1

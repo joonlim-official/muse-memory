@@ -38,7 +38,7 @@ fi
 
 ROOT="${PERSONAL_MEMORY_ROOT:-$HOME}"
 DENYLIST="${MEMORY_EGRESS_DENYLIST:-$ROOT/memory/.egress-denylist}"
-# Public literals (e.g. business phone numbers Joon ruled public) that must
+# Public literals (e.g. business phone numbers the owner ruled public) that must
 # never be gated. One per line; digit-normalized before comparison, so
 # formatting variants all match. This NEVER weakens the BLOCK tier above —
 # it only exempts matches from the review tier below.

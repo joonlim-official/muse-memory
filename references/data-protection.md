@@ -26,7 +26,7 @@ own private surfaces, everything is visible.
 
 ## The egress rule
 
-Free-share zones: Joon's Google Drive, his Notion notes, and within the
+Free-share zones: the owner's Google Drive, their Notion notes, and within the
 Muse account (chat, memory, dashboard). Content moves freely between
 these. EVERYTHING else is default-deny for private data.
 

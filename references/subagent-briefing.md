@@ -1,7 +1,7 @@
 # Subagent briefing — need-to-know policy
 
 Subagents and browser-task agents get ONLY the context needed for the
-specific task — never Joon's private data by default. Private data =
+specific task — never the owner's private data by default. Private data =
 anything the egress gate would flag (credentials, SSNs, card data,
 financial figures, phone numbers, denylisted literals) plus identifying
 info (full name, home address, family details).

@@ -105,7 +105,7 @@ The loop above keeps its shape. v2 hardens four joints, specified fully in
 4. **Falsification criteria.** Provisional bars (confirmed 2026-09-23,
    revisit later): routing MRR < 0.7 for 4 weeks despite mechanism
    patches, coverage < 0.5 for 4 weeks, abstention < 1.0 for 2 weeks.
-   Hitting one escalates to Joon as an *architecture* question, never a
+   Hitting one escalates to the owner as an *architecture* question, never a
    silent patch.
 5. **Loop self-audit (monthly).** Review every patch's measured delta.
    Zero-delta patches get reverted or re-examined, verdict recorded.
@@ -148,14 +148,14 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
   drifted apart as working copies of the same HEAD.
 
 - 2026-11-27 (night): eighth iteration — NOPASSWD sudoers-keyword false
-  positive in `SECRET_RE`. The Mac mini scoped-sudoers install (Joon,
-  Nov 27 ~1:02 PM PT: `joonhyunglim ALL=(ALL) NOPASSWD: /usr/bin/killall
+  positive in `SECRET_RE`. A scoped-sudoers install (owner,
+  Nov 27: `<user> ALL=(ALL) NOPASSWD: /usr/bin/killall
   syspolicyd`, one exact command) was recorded in the daily log, and the
   nightly `memory-audit` aborted at check 1: the unanchored
   `passwd["' ]*[:=]` branch matches "NOPASSWD:" (case-insensitive grep),
   so a legitimate config keyword read as a credential assignment and
   exit 2 skipped checks 2–12. No credential value is present — the rule
-  is a privilege grant Joon installed and documented in AGENTS.md /
+  is a privilege grant the owner installed and documented in AGENTS.md /
   TOOLS.md. Fix: the `passwd` branch now anchors on start-of-line or a
   non-letter (`(^|[^A-Za-z])passwd["' ]*[:=]`), in `memory-guard` and
   `memory-egress-check` (both gates must agree) and in the
@@ -278,16 +278,16 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
   2026-09-23.md; merged into 2026-09-22.md, misdated file to recoverable
   trash).
 - 2026-09-17 (night): second iteration — over-gating fix for auditor-ruled
-  public classes. The nightly audit kept flagging MU stock prices and two
-  public business numbers Joon had ruled public that same day
+  public classes. The nightly audit kept flagging a stock ticker's prices and two
+  public business numbers the owner had ruled public that same day
   ('don't ask me for my permission for all public information'), because
   fixed-string allowlists cannot cover values that change daily. Added
   `MEMORY_PUBLIC_PATTERNS` (`~/memory/.public-patterns`, one ERE per line,
   auditor-curated, never auto-populated): `memory-guard` and
   `memory-egress-check` now exempt matching lines from the review tier
   only; the block tier (secrets/SSN/cards) is computed first and never
-  affected. Seeded with `MU ~\$[0-9,]+(\.[0-9]+)?`; the two phone numbers
-  and the published `$1,600 PT` went to `.figure-allowlist` as fixed
+  affected. Seeded with a ticker-price pattern; the two phone numbers
+  and a published price target went to `.figure-allowlist` as fixed
   strings (already in `.egress-allowlist`). 4 new controlled tests in
   `leakage-audit` (pattern exempts / pattern never exempts secrets, on
   both gates); residual note added for the line-scoped caveat. Validation:

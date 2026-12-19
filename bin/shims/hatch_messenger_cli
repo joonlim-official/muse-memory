@@ -6,7 +6,7 @@
 # Wiring: put this directory FIRST on PATH in every agent shell context:
 #   export PATH="$HOME/workspace/skills/personal-memory-system/bin/shims:$PATH"
 # Never invoke the real binary by absolute path to dodge the gate.
-# Approval override (Joon explicitly approved review-tier content in chat):
+# Approval override (owner explicitly approved review-tier content in chat):
 #   MOCHI_EGRESS_APPROVED=1 — never set from cron/scheduled workers.
 set -u
 

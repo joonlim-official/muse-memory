@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Shim over hatch_gws_cli: every Gmail SEND and every Drive share-with-others
-# passes the egress gate. Joon's own Drive / Notion / Muse account are free-
+# passes the egress gate. The owner's own Drive / Notion / Muse account are free-
 # share zones and are NOT gated — only content leaving to someone else is.
 #
 # Wiring: put this directory FIRST on PATH in every agent shell context:
 #   export PATH="$HOME/workspace/skills/personal-memory-system/bin/shims:$PATH"
 # Never invoke the real binary by absolute path to dodge the gate.
-# Approval override (Joon explicitly approved review-tier content in chat):
+# Approval override (owner explicitly approved review-tier content in chat):
 #   MOCHI_EGRESS_APPROVED=1 — never set from cron/scheduled workers.
 set -u
 
@@ -41,7 +41,7 @@ if [ "${1:-}" = "drive" ]; then
       pass_through "$@"
     fi
     log_line "drive permissions create" "needs-approval"
-    echo "shim: sharing a Drive file with others needs Joon's explicit approval — refused." >&2
+    echo "shim: sharing a Drive file with others needs the owner's explicit approval — refused." >&2
     exit 2
   fi
   pass_through "$@"  # his own Drive is a free-share zone
@@ -168,7 +168,7 @@ PYEOF
           pass_through "$@"
         fi
         log_line "gmail users settings mutation" "needs-approval"
-        echo "shim: changing Gmail forwarding/delegate/filter settings needs Joon's explicit approval — refused." >&2
+        echo "shim: changing Gmail forwarding/delegate/filter settings needs the owner's explicit approval — refused." >&2
         exit 2
       fi
       hit_m=0; hit_s=0

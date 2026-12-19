@@ -109,8 +109,11 @@ _scannable_path() {
 # (a missing path is an exit-3 error) or tree (missing optional tree
 # entries are dropped; existing-but-unscannable entries are exit 3).
 _normalize_targets() {
-  local _mode="$1" _t _tmp
+  local _mode="$1" _t _tmp _spool
   local _kept=()
+  # Guard the expansion: stock macOS bash 3.2 under set -u aborts on
+  # "${TARGETS[@]}" when TARGETS is empty (Stage 2, 2026-12-19).
+  if [ "${#TARGETS[@]}" -gt 0 ]; then
   for _t in "${TARGETS[@]}"; do
     if [ ! -e "$_t" ]; then
       if [ "$_mode" = explicit ]; then
@@ -124,7 +127,15 @@ _normalize_targets() {
       fi
       _kept+=("$_t")
     elif _scannable_path "$_t"; then
-      if [ -f "$_t" ]; then
+      # fd paths spool unconditionally: on macOS/BSD a file-redirected
+      # /dev/stdin or /dev/fd/N satisfies [ -f ] yet shares its seek
+      # offset across opens, so pass 1 would consume it and the
+      # figure/PII passes would false-clean (Stage 2, 2026-12-19).
+      case "$_t" in
+        /dev/stdin|/dev/fd/*|/proc/self/fd/*) _spool=1 ;;
+        *) if [ -f "$_t" ] || [ "$_t" = /dev/null ]; then _spool=0; else _spool=1; fi ;;
+      esac
+      if [ "$_spool" -eq 0 ]; then
         _kept+=("$_t")
       else
         _tmp="$(mktemp)"
@@ -137,6 +148,7 @@ _normalize_targets() {
       echo "memory-guard: cannot scan path: $_t" >&2; exit 3
     fi
   done
+  fi
   # An empty target list would make grep read stdin; scan /dev/null
   # instead (an empty tree is clean; structure checks live in the audit).
   [ "${#_kept[@]}" -eq 0 ] && _kept=(/dev/null)
@@ -247,10 +259,16 @@ _allowlist_filter() { # $1: allowlist file (comments/blank lines skipped)
 }
 
 status=0
+scan_err=0
 echo "--- secrets:"
-secrets=$(grep -raniE -- "$SECRET_RE" "${TARGETS[@]}" 2>/dev/null | head -20)
+# A grep I/O error (rc>1, e.g. an unreadable child inside a scanned
+# directory) is unscannable content, not a clean scan: record it and
+# exit 3 below unless a secret match already blocks (Stage 2,
+# 2026-12-19). Capture rc before any pipe truncates it away.
+secrets=$(grep -raniE -- "$SECRET_RE" "${TARGETS[@]}" 2>/dev/null); _grc=$?
+[ "$_grc" -gt 1 ] && scan_err=1
 if [ -n "$secrets" ]; then
-  printf '%s\n' "$secrets"
+  printf '%s\n' "$secrets" | head -20
   echo "BLOCKED: secrets detected — remove before writing to memory."
   status=1
 else
@@ -265,7 +283,8 @@ for t in "${TARGETS[@]}"; do
 done
 figures=""
 if [ "${#FIGURE_TARGETS[@]}" -gt 0 ]; then
-  figures=$(grep -ranHiE -- "$FIGURE_RE" "${FIGURE_TARGETS[@]}" 2>/dev/null || true)
+  figures=$(grep -ranHiE -- "$FIGURE_RE" "${FIGURE_TARGETS[@]}" 2>/dev/null); _grc=$?
+  [ "$_grc" -gt 1 ] && scan_err=1
 fi
 ALLOWLIST="${MEMORY_FIGURE_ALLOWLIST:-$ROOT/memory/.figure-allowlist}"
 if [ -s "$ALLOWLIST" ]; then
@@ -331,7 +350,8 @@ else
   echo "none"
 fi
 echo "--- personal data (review):"
-pii=$(grep -raniE -- "$PII_RE" "${TARGETS[@]}" 2>/dev/null || true)
+pii=$(grep -raniE -- "$PII_RE" "${TARGETS[@]}" 2>/dev/null); _grc=$?
+[ "$_grc" -gt 1 ] && scan_err=1
 if [ -s "$ALLOWLIST" ]; then
   allow_tmp2="$(mktemp)"
   grep -avE '^[[:space:]]*(#|$)' "$ALLOWLIST" > "$allow_tmp2"
@@ -354,5 +374,9 @@ if [ -n "$pii" ]; then
   echo "Review: SSNs, phone numbers, and card-like sequences do not belong in memory unless the user explicitly approved them."
 else
   echo "none"
+fi
+if [ "$status" -ne 1 ] && [ "$scan_err" -eq 1 ]; then
+  echo "memory-guard: some content could not be scanned (unreadable path in target set)" >&2
+  exit 3
 fi
 exit "$status"

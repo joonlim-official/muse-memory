@@ -4,7 +4,7 @@ Supports two backends:
   - `gemini`: Google Gemini Embedding API (paid Tier 1, `GEMINI_API_KEY`), ideal for
     conceptual queries where lexical/alias/FTS5 search returns zero hits.
   - `local`:  Zero-dependency deterministic hashed word + char-trigram vector (256-dim),
-    for offline Mac mini use and unit tests.
+    for offline local-machine use and unit tests.
 
 Vectors are cached in SQLite (`node_embeddings`) keyed by content SHA-256 so unchanged
 nodes are never re-embedded.

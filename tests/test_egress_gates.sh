@@ -270,5 +270,50 @@ printf 'the budget is $12,345,000 this year\n' > "$TMP/figure-long.txt"
 "$BIN/memory-guard" "$TMP/figure-long.txt" >/dev/null; check "memory-guard allowlist prefix does not mask longer figure" 2 $?
 rm -f "$MEMORY_FIGURE_ALLOWLIST"
 
+# Stage 2 regressions (2026-12-19, Neon rounds 1-2).
+# File-redirected fd paths: on macOS/BSD a regular-file redirect makes
+# /dev/stdin and /dev/fd/N satisfy [ -f ] while sharing one seek offset
+# across opens, so an unspooled target is consumed by the secrets pass
+# and the figure/PII passes false-clean. Spooling must be unconditional
+# for fd paths; figure and SSN payloads must still reach review (2).
+"$BIN/memory-guard" /dev/stdin < "$TMP/figure.txt" >/dev/null 2>&1; check "memory-guard file-redirected /dev/stdin figure" 2 $?
+"$BIN/memory-guard" /dev/stdin < "$TMP/ssn.txt" >/dev/null 2>&1; check "memory-guard file-redirected /dev/stdin ssn-like" 2 $?
+"$BIN/memory-guard" /dev/fd/3 3< "$TMP/figure.txt" >/dev/null 2>&1; check "memory-guard file-redirected /dev/fd/3 figure" 2 $?
+"$BIN/memory-guard" /dev/fd/3 3< "$TMP/ssn.txt" >/dev/null 2>&1; check "memory-guard file-redirected /dev/fd/3 ssn-like" 2 $?
+"$BIN/memory-guard" /dev/fd/3 3< "$TMP/clean.txt" >/dev/null 2>&1; check "memory-guard file-redirected /dev/fd/3 clean" 0 $?
+
+# Unreadable child inside a scanned directory must never false-clean:
+# as root the secret is still readable and blocks (1); as a normal user
+# grep reports an I/O error and the guard exits 3 (unscannable). The
+# same holds for an unreadable subdirectory.
+mkdir "$TMP/udir"
+printf 'ordinary\n' > "$TMP/udir/clean.txt"
+cp "$TMP/secret.txt" "$TMP/udir/secret.txt"; chmod 000 "$TMP/udir/secret.txt"
+"$BIN/memory-guard" "$TMP/udir" >/dev/null 2>&1; check_ne "memory-guard unreadable child in directory never clean" 0 $?
+chmod 644 "$TMP/udir/secret.txt"; rm -f "$TMP/udir/secret.txt"
+mkdir "$TMP/udir/sub"
+cp "$TMP/secret.txt" "$TMP/udir/sub/secret.txt"; chmod 000 "$TMP/udir/sub"
+"$BIN/memory-guard" "$TMP/udir" >/dev/null 2>&1; check_ne "memory-guard unreadable subdirectory never clean" 0 $?
+chmod 755 "$TMP/udir/sub"
+
+# Missing flag value (value-taking flag last, e.g. an unquoted empty
+# variable expansion) is a usage error (3), never an infinite
+# shift-2 loop. The perl alarm bounds each run so a regression fails
+# this suite instead of hanging it (timeout(1) is absent on macOS).
+_missing_value() { # $@: gate invocation missing its final value
+  perl -e 'alarm 5; exec @ARGV' -- "$@" >/dev/null 2>&1
+}
+_missing_value "$BIN/egress-gate" --content-file; check "egress-gate --content-file missing value is error" 3 $?
+_missing_value "$BIN/egress-gate" --content-file "$TMP/clean.txt" --context; check "egress-gate --context missing value is error" 3 $?
+_missing_value "$BIN/egress-gate" --content-file "$TMP/clean.txt" --action; check "egress-gate --action missing value is error" 3 $?
+_missing_value "$BIN/brief-gate" --brief-file; check "brief-gate --brief-file missing value is error" 3 $?
+_missing_value "$BIN/brief-gate" --brief-file "$TMP/brief-clean.txt" --task; check "brief-gate --task missing value is error" 3 $?
+
+# Empty tree (fresh root, no memory files): tree mode scans /dev/null
+# and is clean; this also pins the empty-target path that stock macOS
+# bash 3.2 under set -u used to abort on.
+mkdir "$TMP/emptyroot"
+PERSONAL_MEMORY_ROOT="$TMP/emptyroot" "$BIN/memory-guard" </dev/null >/dev/null 2>&1; check "memory-guard empty tree clean" 0 $?
+
 if [ "$fail" -eq 0 ]; then echo "PASS test_egress_gates"; else echo "FAIL test_egress_gates"; fi
 exit "$fail"

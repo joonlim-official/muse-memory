@@ -5,7 +5,7 @@
 > `verify_passphrase.py`, `set_passphrase.py`); cloud entry is
 > `~/workspace/bin/check-passphrase` / `set-passphrase`. The scrypt hash
 > itself never leaves the local machine and never enters any repo. Keep this file
-> in sync with the mini scripts when the normalize rule or KDF params change.
+> in sync with the local-machine scripts when the normalize rule or KDF params change.
 
 ## Status: WORKING — re-enrolled and verified end to end (2026-11-27 ~5:00 PM PT)
 - Re-enrolled from the owner's spoken phrase on the voice call, using the new
@@ -23,7 +23,7 @@
 ## Architecture — built as a system (2026-11-27)
 - **One stable interface.** `~/workspace/bin/check-passphrase`: candidate
   on stdin (one line) → `OK` or `NO` on stdout, exit 0/1. Nothing else
-  calls the mini directly; every call site uses this command.
+  calls the local machine directly; every call site uses this command.
   `~/workspace/bin/set-passphrase` is the matching enrollment entry
   (stdin → `STORED`).
 - **One shared implementation.** On the local machine, `~/.mochi/passphrase_common.py`

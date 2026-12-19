@@ -32,9 +32,9 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONTENT=""; CONTEXT="outbound send"; ACTION="send"; APPROVED=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --content-file) CONTENT="${2:-}"; shift 2;;
-    --context) CONTEXT="${2:-}"; shift 2;;
-    --action) ACTION="${2:-}"; shift 2;;
+    --content-file) [ $# -ge 2 ] || { echo "egress-gate: $1 requires a value" >&2; exit 3; }; CONTENT="${2:-}"; shift 2;;
+    --context) [ $# -ge 2 ] || { echo "egress-gate: $1 requires a value" >&2; exit 3; }; CONTEXT="${2:-}"; shift 2;;
+    --action) [ $# -ge 2 ] || { echo "egress-gate: $1 requires a value" >&2; exit 3; }; ACTION="${2:-}"; shift 2;;
     --approved) APPROVED=1; shift;;
     -h|--help) sed -n '2,27p' "$0"; exit 0;;
     *) echo "egress-gate: unknown argument: $1" >&2; exit 3;;

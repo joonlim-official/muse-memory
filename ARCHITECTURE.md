@@ -140,7 +140,7 @@ phones home; the tools make no network calls.
 ## Validation
 
 The test suite is the contract. As of 2026-12-19 it runs 92 checks,
-all passing, in about five seconds, with no credentials, no network,
+all passing, with no credentials, no network,
 and no live store — every suite builds fixtures in temp directories:
 
 | Suite | Checks | Covers |

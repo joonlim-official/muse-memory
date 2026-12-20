@@ -18,9 +18,10 @@ split_*_residual cases expect clean: hyphen/dot/per-chunk-
 quoted separators do not join split chunks (documented
 residual), while tab/double-space separators do.
 
-F5-A: extraction/decode core is one shared lib/b64_rescan.py,
+F5-A1/A2: extraction/decode core is one shared lib/b64_rescan.py,
 identical bytes in muse-memory, kit, leakage-guard + stub;
-scanners import it and carry no copied core.
+every scanner imports it and carries no copied core — including
+live + stub memory-guard and stub build/build-blockset.sh.
 
 Cross-repo parity: when sibling checkouts are present (env
 BASE64_PARITY_SIBLINGS=path1:path2, or the default sibling layout),
@@ -111,6 +112,32 @@ def verdicts(root: Path, cases: list[dict]) -> dict[str, str]:
     return out
 
 
+def guard_verdicts(root: Path, cases: list[dict]) -> dict[str, str] | None:
+    """memory-guard verdicts (live muse-memory / stub leakage-guard)."""
+    kind = repo_kind(root)
+    if kind == "muse-memory":
+        gate = root / "bin" / "memory-guard"
+    elif kind == "leakage-guard":
+        gate = root / "test" / "stub-memory-skill" / "bin" / "memory-guard"
+    else:
+        return None
+    env = dict(os.environ, PERSONAL_MEMORY_ROOT="/nonexistent-f5-root",
+               MEMORY_FIGURE_ALLOWLIST="/dev/null",
+               MEMORY_PUBLIC_PATTERNS="/dev/null")
+    out: dict[str, str] = {}
+    for case in cases:
+        with tempfile.NamedTemporaryFile(
+                "w", delete=False, encoding="utf-8") as fh:
+            fh.write(case["content"]); name = fh.name
+        try:
+            rc = subprocess.run([str(gate), name], capture_output=True,
+                                text=True, env=env, timeout=30).returncode
+        finally:
+            os.unlink(name)
+        out[case["name"]] = {1: "block", 2: "review", 0: "clean"}.get(rc, f"rc={rc}")
+    return out
+
+
 def assert_want(test: unittest.TestCase, kind: str,
                 got: dict[str, str], cases: list[dict]) -> None:
     for case in cases:
@@ -154,19 +181,52 @@ class TestBase64Parity(unittest.TestCase):
         assert_want(self, repo_kind(ROOT), verdicts(ROOT, self.cases),
                     self.cases)
 
+    def test_memory_guard_b64_wired(self) -> None:
+        # F5-A1: live + stub memory-guard decode-rescan. Guard tiers
+        # differ from egress on SSN/card (live review, stub block),
+        # so pin: clean stays clean, every non-clean fixture flags,
+        # and secret/figure/phone subsets match exact tiers.
+        for root in [ROOT, *sibling_roots()]:
+            got = guard_verdicts(root, self.cases)
+            if got is None:
+                continue
+            with self.subTest(root=str(root)):
+                for case in self.cases:
+                    if case["want"] == "clean":
+                        self.assertEqual(got[case["name"]], "clean", case["name"])
+                    else:
+                        self.assertNotEqual(got[case["name"]], "clean", case["name"])
+                for name, want in (("b64_secret", "block"),
+                                   ("wrapped_secret", "block"),
+                                   ("b64_phone", "review"),
+                                   ("b64_balance", "review"),
+                                   ("b64_prose", "clean")):
+                    self.assertEqual(got[name], want, name)
+
     def test_shared_lib_single_home(self) -> None:
         # Own lib present; scanner imports, never copies, the core.
         lib = ROOT / "lib" / "b64_rescan.py"
         self.assertTrue(lib.is_file(), "lib/b64_rescan.py missing")
-        kind = repo_kind(ROOT)
-        scanner = {"kit": ROOT / "bin" / "sync-kit.py",
-                   "muse-memory": ROOT / "bin" / "memory-egress-check",
-                   "leakage-guard": ROOT / "test" / "stub-memory-skill"
-                   / "bin" / "memory-egress-check"}[kind]
-        text = scanner.read_text(encoding="utf-8")
-        self.assertIn("from b64_rescan import", text)
-        self.assertNotIn("def _b64_candidates", text)
-        self.assertNotIn("_B64_TOKEN_RE = ", text)
+        # Every adapter imports the shared core; none copies it.
+        # Includes memory-guard (live + stub) and build-blockset.sh.
+        adapters = []
+        for root in [ROOT, *sibling_roots()]:
+            for rel in ("bin/sync-kit.py", "bin/memory-egress-check",
+                        "bin/memory-guard",
+                        "test/stub-memory-skill/bin/memory-egress-check",
+                        "test/stub-memory-skill/bin/memory-guard",
+                        "test/stub-memory-skill/build/build-blockset.sh"):
+                cand = root / rel
+                if cand.is_file():
+                    adapters.append(cand)
+        self.assertTrue(adapters)
+        for scanner in adapters:
+            with self.subTest(scanner=str(scanner)):
+                text = scanner.read_text(encoding="utf-8")
+                self.assertIn("from b64_rescan import", text)
+                self.assertNotIn("def _b64_candidates", text)
+                self.assertNotIn("_B64_TOKEN_RE = ", text)
+                self.assertNotIn("def _b64_decode", text)
         for root in sibling_roots():
             for cand in (root / "lib" / "b64_rescan.py",
                          root / "test" / "stub-memory-skill" / "lib"

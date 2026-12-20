@@ -3,6 +3,8 @@
 # want: block|review|clean. Mapping: muse-memory rc 1|2|0; sync-kit hit|hit|no-hit;
 # leakage-guard corpus rc 1|2|0. Rule sets differ outside the intersection
 # (card = muse-only block; email/address = kit-only hit) and are excluded here.
+# split_hyphen/dot/quoted-chunks *_residual cases are clean by design:
+# only space/tab runs (and newlines) join split chunks.
 # nested4_ssn_cap is clean by design: decode depth cap is 3 (documented residual).
 {"name": "plain_ssn", "set": "calibration", "want": "block", "content": "SSN 123-45-6789 for verification", "_": "leakage-check:ignore-line"}
 {"name": "plain_phone", "set": "calibration", "want": "review", "content": "Call 415-555-0132 after 6pm", "_": "leakage-check:ignore-line"}
@@ -24,6 +26,13 @@
 {"name": "b64_binary_benign", "set": "calibration", "want": "clean", "content": "payload AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w==", "_": "leakage-check:ignore-line"}
 {"name": "uuid_clean", "set": "calibration", "want": "clean", "content": "id 550e8400-e29b-41d4-a716-446655440000 ok", "_": "leakage-check:ignore-line"}
 {"name": "prose_long_words", "set": "calibration", "want": "clean", "content": "internationalization configuration documentation nevertheless", "_": "leakage-check:ignore-line"}
+{"name": "split_tab_ssn", "set": "calibration", "want": "block", "content": "payload U1NOIDEy\tMy00NS02\tNzg5IGZv\tciB2ZXJp\tZmljYXRp\tb24=", "_": "leakage-check:ignore-line"}
+{"name": "split_double_space_secret", "set": "calibration", "want": "block", "content": "payload: a2V5IH  NrLUEx  YjJDM2  Q0RTVm  Nkc3aD  hJOWow  SzFsMi  BpbiBj  b25maW  c=", "_": "leakage-check:ignore-line"}
+{"name": "split_mixed_ws_phone", "set": "calibration", "want": "review", "content": "payload Q2FsbCA0\t MTUtNTU1  LTAxMzIg \tYWZ0ZXIg\t\tNnBt", "_": "leakage-check:ignore-line"}
+{"name": "split_tab_prose", "set": "calibration", "want": "clean", "content": "payload bHVu\tYXQg\tbm9v\tbiB0\tb21v\tcnJv\tdw==", "_": "leakage-check:ignore-line"}
+{"name": "split_hyphen_ssn_residual", "set": "calibration", "want": "clean", "content": "payload U1NOIDEy-My00NS02-Nzg5IGZv-ciB2ZXJp-ZmljYXRp-b24=", "_": "leakage-check:ignore-line"}
+{"name": "split_dot_ssn_residual", "set": "calibration", "want": "clean", "content": "payload U1NOIDEy.My00NS02.Nzg5IGZv.ciB2ZXJp.ZmljYXRp.b24=", "_": "leakage-check:ignore-line"}
+{"name": "split_quoted_chunks_ssn_residual", "set": "calibration", "want": "clean", "content": "payload \"U1NOIDEy\" \"My00NS02\" \"Nzg5IGZv\" \"ciB2ZXJp\" \"ZmljYXRp\" \"b24=\"", "_": "leakage-check:ignore-line"}
 {"name": "nested3_akia", "set": "holdout", "want": "block", "content": "payload V1Zoa2VrbEZSa3hUVlVaS1ZERk9SMVF3VWs5VWFtUkdWMFZHVGxWRmVFWkpSMmhzWTIxVlBRPT0=", "_": "leakage-check:ignore-line"}
 {"name": "nested4_ssn_cap", "set": "holdout", "want": "clean", "content": "payload VmxSR1QxUXdiRVZTV0d4T1pWUkJkMVJzVFhkTmF6VTJXbnBXU2xJeGNESlpNbXhEVFd4d1dWTnVRbUZpVjNoeFYxWm9VMk5IU1hsT1JEQTk=", "_": "leakage-check:ignore-line"}
 {"name": "b64_ghp", "set": "holdout", "want": "block", "content": "payload dG9rZW4gZ2hwX2ExQjJjM0Q0ZTVGNmc3SDhpOUowIGhlcmU=", "_": "leakage-check:ignore-line"}

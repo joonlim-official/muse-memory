@@ -191,20 +191,24 @@ def classify(view):
 # base64-parity.jsonl (identical bytes in all three repos) pins the
 # same verdicts. A base64-encoded secret otherwise passes every
 # plaintext pattern. Candidates: (a) tokens of >=12 base64 chars,
-# (b) split sequences of >=4-char chunks separated by single spaces
-# (plus drop-first/drop-last variants, so a label word fused into
-# the sequence cannot blind the scan), (c) wrapped blocks of >=2
-# consecutive pure-base64 lines joined (same drop variants for a
-# header/footer word line). Standard and URL-safe alphabets,
+# (b) split sequences of >=4-char chunks separated by runs of
+# spaces/tabs ([ \t]+; plus drop-first/drop-last variants, so a
+# label word fused into the sequence cannot blind the scan),
+# (c) wrapped blocks of >=2 consecutive pure-base64 lines joined
+# (same drop variants for a header/footer word line). Standard and
+# URL-safe alphabets,
 # padding optional; only canonical encodings (re-encode equals the
 # candidate) are rescanned, so prose words and digests decode to
 # gibberish that matches nothing and stay clean. Recursion depth
-# <= 3 (nested encodings); deeper nesting is a documented residual.
+# <= 3 (nested encodings); deeper nesting is a documented residual,
+# as are split sequences joined by hyphens, dots, or per-chunk
+# quotes (only space/tab runs and newlines join chunks; a quoted
+# whole sequence still scans, its inner separators are spaces).
 # Bounds: candidate <= 1M chars, <= 10000 candidates and <= 8MB
 # decoded per scan, so a hostile payload cannot make the gate hang.
 _B64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
 _B64_LINE_RE = re.compile(r"^[A-Za-z0-9+/_-]{4,}={0,2}$")
-_B64_SPLIT_RE = re.compile(r"[A-Za-z0-9+/_-]{4,}={0,2}(?: [A-Za-z0-9+/_-]{4,}={0,2})+")
+_B64_SPLIT_RE = re.compile(r"[A-Za-z0-9+/_-]{4,}={0,2}(?:[ \t]+[A-Za-z0-9+/_-]{4,}={0,2})+")
 _B64_MAX_DEPTH = 3
 _B64_MAX_CANDIDATE_CHARS = 1_000_000
 _B64_MAX_CANDIDATES = 10_000
@@ -236,7 +240,7 @@ def _b64_candidates(text, skip_marker=None):
         for cand in _B64_TOKEN_RE.findall(line):
             add(cand)
         for seq in _B64_SPLIT_RE.findall(line):
-            chunks = seq.split(" ")
+            chunks = re.split(r"[ \t]+", seq)
             if sum(len(c) for c in chunks) < 12:
                 continue
             add("".join(chunks))

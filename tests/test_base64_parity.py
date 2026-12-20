@@ -13,7 +13,10 @@ excluded from the fixture by design.
 
 Calibration cases were authored with the spec; holdout cases were
 authored after the extraction spec froze and were not used to tune
-it. nested4_ssn_cap expects clean: decode depth cap is 3.
+it. nested4_ssn_cap expects clean: decode depth cap is 3;
+split_*_residual cases expect clean: hyphen/dot/per-chunk-
+quoted separators do not join split chunks (documented
+residual), while tab/double-space separators do.
 
 Cross-repo parity: when sibling checkouts are present (env
 BASE64_PARITY_SIBLINGS=path1:path2, or the default sibling layout),

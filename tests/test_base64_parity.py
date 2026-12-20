@@ -18,6 +18,10 @@ split_*_residual cases expect clean: hyphen/dot/per-chunk-
 quoted separators do not join split chunks (documented
 residual), while tab/double-space separators do.
 
+F5-A: extraction/decode core is one shared lib/b64_rescan.py,
+identical bytes in muse-memory, kit, leakage-guard + stub;
+scanners import it and carry no copied core.
+
 Cross-repo parity: when sibling checkouts are present (env
 BASE64_PARITY_SIBLINGS=path1:path2, or the default sibling layout),
 their fixture bytes must equal this repo's and their verdicts must
@@ -122,12 +126,19 @@ def sibling_roots() -> list[Path]:
     env = os.environ.get("BASE64_PARITY_SIBLINGS", "")
     roots = [Path(p) for p in env.split(":") if p]
     if not roots:
-        roots = [ROOT.parent / name for name in
-                 ("muse-memory", "muse-workspace-kit", "muse-leakage-guard",
-                  "skills/muse-leakage-guard")]
-    return [r for r in roots
-            if r.resolve() != ROOT.resolve() and repo_kind(r) is not None
-            and fixture_in(r) is not None]
+        roots = [base / name
+                 for base in (ROOT.parent, ROOT.parent.parent)
+                 for name in ("muse-memory", "muse-workspace-kit",
+                              "muse-leakage-guard",
+                              "skills/muse-leakage-guard")]
+    seen, out = set(), []
+    for r in roots:
+        if r.resolve() == ROOT.resolve() or r.resolve() in seen:
+            continue
+        seen.add(r.resolve())
+        if repo_kind(r) is not None and fixture_in(r) is not None:
+            out.append(r)
+    return out
 
 
 class TestBase64Parity(unittest.TestCase):
@@ -142,6 +153,27 @@ class TestBase64Parity(unittest.TestCase):
     def test_own_scanner_verdicts(self) -> None:
         assert_want(self, repo_kind(ROOT), verdicts(ROOT, self.cases),
                     self.cases)
+
+    def test_shared_lib_single_home(self) -> None:
+        # Own lib present; scanner imports, never copies, the core.
+        lib = ROOT / "lib" / "b64_rescan.py"
+        self.assertTrue(lib.is_file(), "lib/b64_rescan.py missing")
+        kind = repo_kind(ROOT)
+        scanner = {"kit": ROOT / "bin" / "sync-kit.py",
+                   "muse-memory": ROOT / "bin" / "memory-egress-check",
+                   "leakage-guard": ROOT / "test" / "stub-memory-skill"
+                   / "bin" / "memory-egress-check"}[kind]
+        text = scanner.read_text(encoding="utf-8")
+        self.assertIn("from b64_rescan import", text)
+        self.assertNotIn("def _b64_candidates", text)
+        self.assertNotIn("_B64_TOKEN_RE = ", text)
+        for root in sibling_roots():
+            for cand in (root / "lib" / "b64_rescan.py",
+                         root / "test" / "stub-memory-skill" / "lib"
+                         / "b64_rescan.py"):
+                if cand.is_file():
+                    self.assertEqual(cand.read_bytes(), lib.read_bytes(),
+                                     f"lib bytes differ: {cand}")
 
     def test_cross_repo_parity(self) -> None:
         siblings = sibling_roots()

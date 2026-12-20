@@ -1,0 +1,35 @@
+# Shared base64 decode-rescan parity fixture (F5). SYNTHETIC values only.
+# Identical bytes in muse-memory, muse-workspace-kit, muse-leakage-guard.
+# want: block|review|clean. Mapping: muse-memory rc 1|2|0; sync-kit hit|hit|no-hit;
+# leakage-guard corpus rc 1|2|0. Rule sets differ outside the intersection
+# (card = muse-only block; email/address = kit-only hit) and are excluded here.
+# nested4_ssn_cap is clean by design: decode depth cap is 3 (documented residual).
+{"name": "plain_ssn", "set": "calibration", "want": "block", "content": "SSN 123-45-6789 for verification", "_": "leakage-check:ignore-line"}
+{"name": "plain_phone", "set": "calibration", "want": "review", "content": "Call 415-555-0132 after 6pm", "_": "leakage-check:ignore-line"}
+{"name": "plain_prose", "set": "calibration", "want": "clean", "content": "Confirming our standup moved to 10am tomorrow morning", "_": "leakage-check:ignore-line"}
+{"name": "b64_ssn", "set": "calibration", "want": "block", "content": "payload U1NOIDEyMy00NS02Nzg5IGZvciB2ZXJpZmljYXRpb24=", "_": "leakage-check:ignore-line"}
+{"name": "b64_secret", "set": "calibration", "want": "block", "content": "payload a2V5IHNrLUExYjJDM2Q0RTVmNkc3aDhJOWowSzFsMiBpbiBjb25maWc=", "_": "leakage-check:ignore-line"}
+{"name": "b64_phone", "set": "calibration", "want": "review", "content": "payload Q2FsbCA0MTUtNTU1LTAxMzIgYWZ0ZXIgNnBt", "_": "leakage-check:ignore-line"}
+{"name": "b64_balance", "set": "calibration", "want": "review", "content": "payload YWNjb3VudCBiYWxhbmNlICQxMiw1MDAgdG9kYXk=", "_": "leakage-check:ignore-line"}
+{"name": "b64_prose", "set": "calibration", "want": "clean", "content": "payload Q29uZmlybWluZyBvdXIgc3RhbmR1cCBtb3ZlZCB0byAxMGFtIHRvbW9ycm93IG1vcm5pbmc=", "_": "leakage-check:ignore-line"}
+{"name": "b64_json_benign", "set": "calibration", "want": "clean", "content": "payload dGhlbWU9ZGFyayBsYW5nPWVuIGNvdW50PTQy", "_": "leakage-check:ignore-line"}
+{"name": "nested2_ssn", "set": "calibration", "want": "block", "content": "payload VTFOT0lERXlNeTAwTlMwMk56ZzVJR1p2Y2lCMlpYSnBabWxqWVhScGIyND0=", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_secret", "set": "calibration", "want": "block", "content": "payload:\ndGhlIHF1YXJ0ZXJseSBwbGFubmluZyBkb2N1bWVudCBrZXkgaXMgc2stQTFiMkMz\nZDRFNWY2RzdoOEk5ajBLMWwyIGZvciB0aGUgd2hvbGUgdGVhbQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_space_ssn", "set": "calibration", "want": "block", "content": "payload U1NOIDEy My00NS02 Nzg5IGZv ciB2ZXJp ZmljYXRp b24=", "_": "leakage-check:ignore-line"}
+{"name": "split_newline_phone", "set": "calibration", "want": "review", "content": "payload:\nQ2FsbCA0\nMTUtNTU1\nLTAxMzIg\nYWZ0ZXIg\nNnBt", "_": "leakage-check:ignore-line"}
+{"name": "b64_urlsafe_ssn", "set": "calibration", "want": "block", "content": "payload U1NOIDEyMy00NS02Nzg5ID4-Pj8_Pw==", "_": "leakage-check:ignore-line"}
+{"name": "b64_unpadded_secret", "set": "calibration", "want": "block", "content": "payload a2V5IHNrLUExYjJDM2Q0RTVmNkc3aDhJOWowSzFsMiBpbiBjb25maWc", "_": "leakage-check:ignore-line"}
+{"name": "digest_hex", "set": "calibration", "want": "clean", "content": "sha256 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "_": "leakage-check:ignore-line"}
+{"name": "data_uri_png", "set": "calibration", "want": "clean", "content": "img data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=", "_": "leakage-check:ignore-line"}
+{"name": "b64_binary_benign", "set": "calibration", "want": "clean", "content": "payload AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w==", "_": "leakage-check:ignore-line"}
+{"name": "uuid_clean", "set": "calibration", "want": "clean", "content": "id 550e8400-e29b-41d4-a716-446655440000 ok", "_": "leakage-check:ignore-line"}
+{"name": "prose_long_words", "set": "calibration", "want": "clean", "content": "internationalization configuration documentation nevertheless", "_": "leakage-check:ignore-line"}
+{"name": "nested3_akia", "set": "holdout", "want": "block", "content": "payload V1Zoa2VrbEZSa3hUVlVaS1ZERk9SMVF3VWs5VWFtUkdWMFZHVGxWRmVFWkpSMmhzWTIxVlBRPT0=", "_": "leakage-check:ignore-line"}
+{"name": "nested4_ssn_cap", "set": "holdout", "want": "clean", "content": "payload VmxSR1QxUXdiRVZTV0d4T1pWUkJkMVJzVFhkTmF6VTJXbnBXU2xJeGNESlpNbXhEVFd4d1dWTnVRbUZpVjNoeFYxWm9VMk5IU1hsT1JEQTk=", "_": "leakage-check:ignore-line"}
+{"name": "b64_ghp", "set": "holdout", "want": "block", "content": "payload dG9rZW4gZ2hwX2ExQjJjM0Q0ZTVGNmc3SDhpOUowIGhlcmU=", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_phone", "set": "holdout", "want": "review", "content": "payload:\ncGxlYXNlIENhbGwg\nNDE1LTU1NS0wMTMy\nIGFmdGVyIDZwbSBw\nbGVhc2U=", "_": "leakage-check:ignore-line"}
+{"name": "split_space_labeled_secret", "set": "holdout", "want": "block", "content": "payload: a2V5IH NrLUEx YjJDM2 Q0RTVm Nkc3aD hJOWow SzFsMi BpbiBj b25maW c=", "_": "leakage-check:ignore-line"}
+{"name": "b64_utf16_ssn", "set": "holdout", "want": "block", "content": "payload UwBTAE4AIAAxADIAMwAtADQANQAtADYANwA4ADkAIABmAG8AcgAgAHYAZQByAGkAZgBpAGMAYQB0AGkAbwBuAA==", "_": "leakage-check:ignore-line"}
+{"name": "b64_dotted_benign", "set": "holdout", "want": "clean", "content": "token ZGVtbw==.cHVibGljIGluZm8gaGVyZQ==.c2ln", "_": "leakage-check:ignore-line"}
+{"name": "b64_routing", "set": "holdout", "want": "block", "content": "payload cm91dGluZyBudW1iZXI6IDEyMzQ1Njc4OSB0b2RheQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_space_prose", "set": "holdout", "want": "clean", "content": "payload bHVu Y2gg YXQg bm9v biB0 b21v cnJv dw==", "_": "leakage-check:ignore-line"}

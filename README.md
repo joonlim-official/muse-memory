@@ -51,7 +51,7 @@ Three disciplines keep it honest:
 
 ## Privacy architecture
 
-Memory lives on the user's machine; this repo ships only the system and blank templates. Outbound sends through shimmed messaging CLIs pass the egress gate (`bin/egress-gate` over the `bin/memory-egress-check` detector, enforced by the PATH shims in `bin/shims/`) — secrets block (exit 1); figures and contact details require explicit approval (exit 2) — and the brief gate (`bin/brief-gate`) applies the same check to subagent briefs before they are spawned. Unshimmed tools and browser sessions remain outside shim coverage. The companion skill [muse-leakage-guard](https://github.com/joonlim-official/muse-leakage-guard) red-teams these controls: a protection nobody re-tests is a protection nobody has.
+Memory lives on the user's machine; this repo ships only the system and blank templates. Outbound sends through shimmed messaging CLIs pass the egress gate (`bin/egress-gate` over the `bin/memory-egress-check` detector, enforced by the PATH shims in `bin/shims/`) — secrets block (exit 1); figures and contact details require explicit approval (exit 2); base64-encoded payloads (inline, split, wrapped, nested to depth 3) are decoded and rescanned with the same tiers, so encoding does not evade the gate — and the brief gate (`bin/brief-gate`) applies the same check to subagent briefs before they are spawned. Unshimmed tools and browser sessions remain outside shim coverage. The companion skill [muse-leakage-guard](https://github.com/joonlim-official/muse-leakage-guard) red-teams these controls: a protection nobody re-tests is a protection nobody has.
 
 ## Self-improvement
 

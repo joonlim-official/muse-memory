@@ -6,6 +6,8 @@
 # split_hyphen/dot/quoted-chunks *_residual cases are clean by design:
 # only space/tab runs (and newlines) join split chunks.
 # nested4_ssn_cap is clean by design: decode depth cap is 3 (documented residual).
+# split_unpadded_short_interior_ssn_residual is clean by design: unpadded
+# 2-3 char interior chunks are a documented residual (padded quanta covered).
 {"name": "plain_ssn", "set": "calibration", "want": "block", "content": "SSN 123-45-6789 for verification", "_": "leakage-check:ignore-line"}
 {"name": "plain_phone", "set": "calibration", "want": "review", "content": "Call 415-555-0132 after 6pm", "_": "leakage-check:ignore-line"}
 {"name": "plain_prose", "set": "calibration", "want": "clean", "content": "Confirming our standup moved to 10am tomorrow morning", "_": "leakage-check:ignore-line"}
@@ -42,3 +44,31 @@
 {"name": "b64_dotted_benign", "set": "holdout", "want": "clean", "content": "token ZGVtbw==.cHVibGljIGluZm8gaGVyZQ==.c2ln", "_": "leakage-check:ignore-line"}
 {"name": "b64_routing", "set": "holdout", "want": "block", "content": "payload cm91dGluZyBudW1iZXI6IDEyMzQ1Njc4OSB0b2RheQ==", "_": "leakage-check:ignore-line"}
 {"name": "split_space_prose", "set": "holdout", "want": "clean", "content": "payload bHVu Y2gg YXQg bm9v biB0 b21v cnJv dw==", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_interior_pad_ssn", "set": "calibration", "want": "block", "content": "payload:\nU1NOIDEyMy00NQ==\nLTY3ODkgZm9yIA==\ndmVyaWZpY2F0aQ==\nb24=", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_interior_pad_1byte_tail_ssn", "set": "calibration", "want": "block", "content": "blob\nU1NOIDEyMw==\nLTQ1LTY3OA==\nOQ==\nend", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_interior_pad_phone", "set": "calibration", "want": "review", "content": "payload:\nQ2FsbCA0MTUtNQ==\nNTUtMDEzMiBhZg==\ndGVyIDZwbQ==", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_interior_pad_prose_clean", "set": "calibration", "want": "clean", "content": "payload:\nQ29uZmlybWluZw==\nIG91ciBzdGFuZA==\ndXAgbW92ZWQgdA==\nbyAxMGFtIHRvbQ==\nb3Jyb3cgbW9ybg==\naW5n", "_": "leakage-check:ignore-line"}
+{"name": "split_space_interior_pad_ssn", "set": "calibration", "want": "block", "content": "note U1NOIDEyMw==\tLTQ1LTY3OA==  OQ== ok", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_urlsafe_interior_pad_ssn", "set": "holdout", "want": "block", "content": "payload:\nPj4-Pz8_IFNTTg==\nIDEyMy00NS02Nw==\nODkgdmVyaWZpYw==\nYXRpb24=", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_mixed_unpadded_mid_secret", "set": "holdout", "want": "block", "content": "payload:\na2V5IHNrLUExYg==\nMkMzZDRFNWY2Rw\nN2g4STlqMEsxbDIgaW4gY29uZmln", "_": "leakage-check:ignore-line"}
+{"name": "nested2_wrapped_interior_pad_ssn", "set": "holdout", "want": "block", "content": "payload VTFOT0lERXlNeTAwTlE9PQpMVFkzT0RrZ1ptOXlJQT09CmRtVnlhV1pwWTJGMGFRPT0KYjI0PQ==", "_": "leakage-check:ignore-line"}
+{"name": "no_separator_interior_pad_ssn", "set": "holdout", "want": "block", "content": "payload U1NOIDEyMw==LTQ1LTY3OA==OSB2ZXJpZg==aWNhdGlvbg==", "_": "leakage-check:ignore-line"}
+{"name": "no_separator_kv_interior_pad_ssn", "set": "holdout", "want": "block", "content": "data=U1NOIDEyMw==LTQ1LTY3OA==OQ==", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_compound_interior_pad_ssn", "set": "holdout", "want": "block", "content": "payload:\nU1NOIDEyMw==LTQ1LTY3OA==\nOSB2ZXJpZg==aWNhdGlvbg==", "_": "leakage-check:ignore-line"}
+{"name": "split_padded_2byte_quanta_ssn", "set": "holdout", "want": "block", "content": "payload U1M= TiA= MTI= My0= NDU= LTY= Nzg= OQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_unpadded_short_interior_ssn_residual", "set": "holdout", "want": "clean", "content": "payload U1M TiA MTI My0 NDU LTY Nzg OQ", "_": "leakage-check:ignore-line"}
+{"name": "triple_equals_interior_pad_ssn", "set": "holdout", "want": "block", "content": "payload U1NOIDEyMw==LTQ1LTY3OA=====OSB2ZXJpZg==aWNhdGlvbg==", "_": "leakage-check:ignore-line"}
+{"name": "triple_equals_prefixed_wrapped_ssn", "set": "holdout", "want": "block", "content": "payload:\nU1NOIDEyMy00NQ==\n===LTY3ODkgZm9yIA==\ndmVyaWZpY2F0aQ==\nb24=", "_": "leakage-check:ignore-line"}
+{"name": "split_standalone_equals_ssn", "set": "holdout", "want": "block", "content": "payload U1NOIDEyMy00NQ== === LTY3ODkgZm9yIA== dmVyaWZpY2F0aQ== b24=", "_": "leakage-check:ignore-line"}
+{"name": "no_separator_quanta_triple_equals_ssn", "set": "holdout", "want": "block", "content": "payload U1M====TiA====MTI====My0====NDU====LTY====Nzg====OQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_wrong_pad_quanta_ssn", "set": "holdout", "want": "block", "content": "payload U1M== TiA== MTI== My0== NDU== LTY== Nzg== OQ==", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_wrong_pad_quanta_ssn", "set": "holdout", "want": "block", "content": "payload:\nU1M==\nTiA==\nMTI==\nMy0==\nNDU==\nLTY==\nNzg==\nOQ==", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_1char_tail_ssn", "set": "holdout", "want": "block", "content": "payload:\neHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFNTTiAxMjMtNDUtNjc4O\nQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_multiword_prose_interior_pad_ssn", "set": "holdout", "want": "block", "content": "Please check U1NOIDEyMw== LTQ1LTY3OA== OQ== looks clean", "_": "leakage-check:ignore-line"}
+{"name": "no_separator_multi_kv_prefix_ssn", "set": "holdout", "want": "block", "content": "ab=cd=U1NOIDEyMw==LTQ1LTY3OA==OQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_1char_tail_multiword_prose_ssn", "set": "holdout", "want": "block", "content": "Please check eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4U1NOIDEyMy00NS02Nzg 5 looks clean", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_1char_tail_prose_headers_ssn", "set": "holdout", "want": "block", "content": "check\nnotes\neHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFNTTiAxMjMtNDUtNjc4O\nQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_5char_multiword_prose_ssn", "set": "holdout", "want": "block", "content": "Please check U1NOI DEyMy 00NS0 2Nzg5 looks clean", "_": "leakage-check:ignore-line"}
+{"name": "split_1char_tail_multi_kv_prefix_ssn", "set": "holdout", "want": "block", "content": "ab=cd=ef=eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4U1NOIDEyMy00NS02Nzg 5", "_": "leakage-check:ignore-line"}
+{"name": "split_5char_multi_kv_prefix_ssn", "set": "holdout", "want": "block", "content": "ab=cd=ef=U1NOI DEyMy 00NS0 2Nzg5", "_": "leakage-check:ignore-line"}
+{"name": "split_5char_long_kv_prefix_ssn", "set": "holdout", "want": "block", "content": "abc12=def34=ghi56=U1NOI DEyMy 00NS0 2Nzg5", "_": "leakage-check:ignore-line"}

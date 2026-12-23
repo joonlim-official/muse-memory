@@ -63,3 +63,12 @@
 {"name": "no_separator_quanta_triple_equals_ssn", "set": "holdout", "want": "block", "content": "payload U1M====TiA====MTI====My0====NDU====LTY====Nzg====OQ==", "_": "leakage-check:ignore-line"}
 {"name": "split_wrong_pad_quanta_ssn", "set": "holdout", "want": "block", "content": "payload U1M== TiA== MTI== My0== NDU== LTY== Nzg== OQ==", "_": "leakage-check:ignore-line"}
 {"name": "wrapped_wrong_pad_quanta_ssn", "set": "holdout", "want": "block", "content": "payload:\nU1M==\nTiA==\nMTI==\nMy0==\nNDU==\nLTY==\nNzg==\nOQ==", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_1char_tail_ssn", "set": "holdout", "want": "block", "content": "payload:\neHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFNTTiAxMjMtNDUtNjc4O\nQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_multiword_prose_interior_pad_ssn", "set": "holdout", "want": "block", "content": "Please check U1NOIDEyMw== LTQ1LTY3OA== OQ== looks clean", "_": "leakage-check:ignore-line"}
+{"name": "no_separator_multi_kv_prefix_ssn", "set": "holdout", "want": "block", "content": "ab=cd=U1NOIDEyMw==LTQ1LTY3OA==OQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_1char_tail_multiword_prose_ssn", "set": "holdout", "want": "block", "content": "Please check eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4U1NOIDEyMy00NS02Nzg 5 looks clean", "_": "leakage-check:ignore-line"}
+{"name": "wrapped_1char_tail_prose_headers_ssn", "set": "holdout", "want": "block", "content": "check\nnotes\neHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFNTTiAxMjMtNDUtNjc4O\nQ==", "_": "leakage-check:ignore-line"}
+{"name": "split_5char_multiword_prose_ssn", "set": "holdout", "want": "block", "content": "Please check U1NOI DEyMy 00NS0 2Nzg5 looks clean", "_": "leakage-check:ignore-line"}
+{"name": "split_1char_tail_multi_kv_prefix_ssn", "set": "holdout", "want": "block", "content": "ab=cd=ef=eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4U1NOIDEyMy00NS02Nzg 5", "_": "leakage-check:ignore-line"}
+{"name": "split_5char_multi_kv_prefix_ssn", "set": "holdout", "want": "block", "content": "ab=cd=ef=U1NOI DEyMy 00NS0 2Nzg5", "_": "leakage-check:ignore-line"}
+{"name": "split_5char_long_kv_prefix_ssn", "set": "holdout", "want": "block", "content": "abc12=def34=ghi56=U1NOI DEyMy 00NS0 2Nzg5", "_": "leakage-check:ignore-line"}

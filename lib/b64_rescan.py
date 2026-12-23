@@ -25,7 +25,9 @@ import re
 # (same drop variants for a header/footer word line). A chunk is
 # >=4 alphabet chars with optional padding, or a 4-char padded
 # quantum (XXX= / XX==); a wrapped/split sequence may end in a
-# 2-3 char unpadded tail. Standard and URL-safe alphabets,
+# 1-3 char tail (padding optional: X, X=, X==, XX, XXX), accepted
+# only as a sequence tail, never as a starter or interior chunk.
+# Standard and URL-safe alphabets,
 # padding optional; only canonical encodings (re-encode equals the
 # candidate) are rescanned, so prose words and digests decode to
 # gibberish that matches nothing and stay clean.
@@ -49,19 +51,29 @@ import re
 # unpadded 2-3 char interior chunks (independently-encoded 1-2
 # byte chunks with padding stripped are indistinguishable from
 # short prose words; padded quanta XXX=/XX== and unpadded >=4-char
-# interior chunks are covered, as is a 2-3 char unpadded tail).
+# interior chunks are covered, as is a 1-3 char sequence tail).
+# Prose/key= segments adjacent to a payload must not poison every
+# drop variant: maximal sub-runs are also emitted under three
+# partitions -- canonical, strong-or-tail, non-word-shaped
+# (non-4-aligned splits; padded kv atoms are boundaries),
+# and strong segments extended by a following tail (continuous
+# fragment + 1-char tail behind any kv/prose prefix) -- with up
+# to two segments dropped from each sub-run end.
 # Bounds: candidate <= 1M chars, <= 10000 candidates and <= 8MB
 # decoded per scan, so a hostile payload cannot make the gate hang.
-_B64_PADDED_ATOM_RE = re.compile(
-    r"^(?:[A-Za-z0-9+/_-]{4,}={1,2}|[A-Za-z0-9+/_-]{3}={1,2}|[A-Za-z0-9+/_-]{2}={1,2})$")
+_B64_PADDED_ATOM_RE = re.compile(r"^[A-Za-z0-9+/_-]+={1,2}$")
 _B64_CHUNK_RE = re.compile(
     r"^(?:[A-Za-z0-9+/_-]{4,}={0,2}|[A-Za-z0-9+/_-]{3}={1,2}|[A-Za-z0-9+/_-]{2}={1,2})$")
-_B64_TAIL_RE = re.compile(r"^[A-Za-z0-9+/_-]{2,3}$")
+_B64_TAIL_RE = re.compile(r"^[A-Za-z0-9+/_-]{1,3}={0,2}$")
+_B64_PURE_STD_RE = re.compile(r"^[A-Za-z0-9+/]+$")
+_B64_PURE_URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_B64_WORD_RE = re.compile(r"^[A-Z]?[a-z]+$")
 _B64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
 _B64_RUN_RE = re.compile(r"[A-Za-z0-9+/_=-]{12,}")
 _B64_SPAN_RE = re.compile(r"[A-Za-z0-9+/_=-]+")
 _B64_ATOM_SPLIT_RE = re.compile(r"[A-Za-z0-9+/_-]+={0,2}")
 _B64_WS_ONLY_RE = re.compile(r"^[ \t]+$")
+_B64_EQ_RUN_RE = re.compile(r"={3,}")
 _B64_MAX_DEPTH = 3
 _B64_MAX_CANDIDATE_CHARS = 1_000_000
 _B64_MAX_CANDIDATES = 10_000
@@ -83,10 +95,39 @@ def _b64_needs_seg_decode(segs):
     return has_std and has_url
 
 
+_B64_STD_ALPHABET = (
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+_B64_URL_ALPHABET = (
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+
+
+def _b64_is_canonical_seg(seg):
+    """True iff seg alone is a canonical segment encoding, checked
+    without decoding: pure single alphabet, pad <= 2, core length
+    % 4 != 1, and zero slack bits in the final char (64^4 = 256^3,
+    so slack lives only there). Equivalent to
+    _b64_decode_single(seg) is not None at any length, so oversized
+    segments never allocate during candidate enumeration."""
+    core = seg.rstrip("=")
+    if not core or len(seg) - len(core) > 2 or len(core) % 4 == 1:
+        return False
+    if _B64_PURE_STD_RE.fullmatch(core):
+        alphabet = _B64_STD_ALPHABET
+    elif _B64_PURE_URL_RE.fullmatch(core):
+        alphabet = _B64_URL_ALPHABET
+    else:
+        return False
+    rem = len(core) % 4
+    if rem == 0:
+        return True
+    value = alphabet.index(core[-1])
+    return value & (0xF if rem == 2 else 0x3) == 0
+
+
 def _b64_chunk_atoms(tok):
     """Atoms of one chunk token: a plain chunk, or a compound
     no-separator concatenation of padded atoms plus a final chunk
-    or 2-3 char tail. None if the token is not chunk-shaped."""
+    or 1-3 char tail. None if the token is not chunk-shaped."""
     # Leading "=" runs are boundary noise (=== attached to the
     # following segment); strip them before atomizing.
     tok = tok.lstrip("=")
@@ -94,7 +135,7 @@ def _b64_chunk_atoms(tok):
         return None
     # An === run at a segment boundary is one extra "=": collapse
     # it to a normal padding run so atoms stay padded quanta.
-    tok = re.sub(r"={3,}", "==", tok)
+    tok = _B64_EQ_RUN_RE.sub("==", tok)
     atoms = _B64_ATOM_SPLIT_RE.findall(tok)
     if not atoms or "".join(atoms) != tok:
         return None
@@ -122,14 +163,65 @@ def _b64_candidates(text, skip_marker=None):
             add("".join(segs), total)
         if len(segs) >= 2 and _b64_needs_seg_decode(segs):
             add("\n".join(segs), total)
+    def _emit_variants(segs, max_drop=1):
+        for i in range(max_drop + 1):
+            for j in range(max_drop + 1):
+                variant = segs[i:len(segs) - j if j else len(segs)]
+                if variant:
+                    add_segments(variant)
     def add_variants(segs):
         if len(segs) < 2:
             return
-        add_segments(segs)
-        add_segments(segs[1:])
-        add_segments(segs[:-1])
-        if len(segs) >= 4:
-            add_segments(segs[1:-1])
+        # Drop two from each end when two adjacent non-canonical
+        # edge segments could poison the sequence and no partition
+        # excludes them (e.g. ab=cd=...); word-shaped prose edges
+        # are partition boundaries, and all-canonical sequences
+        # keep the cheaper drop-one set.
+        def _poison_pair(pair):
+            return len(pair) == 2 and all(
+                not _b64_is_canonical_seg(seg) for seg in pair) and any(
+                not _B64_WORD_RE.fullmatch(seg) for seg in pair)
+        _emit_variants(segs, max_drop=2 if (
+            _poison_pair(segs[:2]) or _poison_pair(segs[-2:])) else 1)
+        # Adjacent prose/key= segments poison every drop variant of
+        # the whole sequence. Emit maximal sub-runs under the
+        # partitions below, dropping up to two segments from each
+        # end. Duplicates dedupe in add(); total work stays linear.
+        # Each partition: (member predicate, extend predicate).
+        # A run may be extended by one following tail/padded
+        # segment (continuous fragment + 1-char tail; split pieces
+        # + padded final piece). Padded atoms are boundaries in
+        # the non-word partition: kv prefixes of any core length
+        # must not join the payload run, however many there are;
+        # interior-padded and quanta payloads stay covered by the
+        # canonical and strong-or-tail partitions.
+        def _tail(seg):
+            return bool(_B64_TAIL_RE.fullmatch(seg))
+        partitions = (
+            (_b64_is_canonical_seg, _tail),
+            (lambda seg: len(seg) >= 12 or _tail(seg), _tail),
+            (lambda seg: "=" not in seg
+             and (_tail(seg) or not _B64_WORD_RE.fullmatch(seg)),
+             lambda seg: _tail(seg) or "=" in seg),
+            (lambda seg: len(seg) >= 12, _tail),
+        )
+        for pred, extend in partitions:
+            run_start = None
+            for idx, seg in enumerate(segs + [None]):
+                if seg is not None and pred(seg):
+                    if run_start is None:
+                        run_start = idx
+                    continue
+                if run_start is not None:
+                    run = segs[run_start:idx]
+                    if 2 <= len(run) and len(run) < len(segs):
+                        _emit_variants(run, max_drop=2)
+                    if seg is not None and extend(seg) \
+                            and len(run) + 1 >= 2 \
+                            and not (run_start == 0
+                                     and idx + 1 == len(segs)):
+                        _emit_variants(run + [seg], max_drop=2)
+                    run_start = None
     block = []
     def flush_block():
         if len(block) >= 2:
@@ -145,7 +237,7 @@ def _b64_candidates(text, skip_marker=None):
         if line_atoms is not None:
             block.append(line_atoms)
         elif block and _B64_TAIL_RE.fullmatch(stripped):
-            # Short unpadded final quantum (or a prose trailer:
+            # Short final quantum (or a prose trailer:
             # the drop-last variant still scans the block alone).
             block.append([stripped])
             flush_block(); block = []

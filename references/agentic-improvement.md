@@ -118,6 +118,23 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
 
 ## History
 
+- 2026-12-23 (night): eleventh iteration — c98178 segment-decode port
+  gap. The day's c98178 work landed in muse-leakage-guard (PR #1:
+  interior-padding base64 segment decode, corpus 64→74, parity
+  fixture +30 cases) but the live gate here still carried the F5
+  145-line `lib/b64_rescan.py`, so the nightly adversarial-run opened
+  64/74 — all 10 misses were the new split/no-separator
+  interior-pad SSN shapes passing rc=0. Fix: byte-identical port of
+  `lib/b64_rescan.py` and `tests/fixtures/base64-parity.jsonl` from
+  muse-leakage-guard (the parity contract: identical bytes in every
+  repo). Validation: py_compile + bash -n clean; base64 parity tests
+  OK (4 tests); leakage-audit CLEAN 114/114 (5 skipped);
+  adversarial-run 74/74 (block 43/43, review 11/11, clean 20/20);
+  memory-audit unchanged (check-1 classified figure set, check-4
+  three carried stale threads); gate latency p50 91.5ms, unchanged
+  from Dec 22 (the ~2x rise vs mid-December's ~43ms dates to the F5
+  decode-rescan landing, not this port).
+
 - 2026-12-13 (night): tenth iteration — memory-grep separator burial.
   The Sunday semantic spot-check ran `memory-grep Givens` at the default
   80-line cap and got separator lines first: rg context separators

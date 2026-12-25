@@ -118,6 +118,28 @@ Semantic spot-checks use a fixed rubric with recorded verdicts.
 
 ## History
 
+- 2026-12-24 (night): twelfth iteration — memory-audit false positives
+  in checks 4 and 11. Check 4 re-flagged the Moen Flo open entry
+  (2026-11-23) 18 days after it closed and was retired, because the
+  original `open` entry flags forever once past 30 days. Fix: a later
+  closed/superseded entry with the explicit cue "retired ... (open
+  YYYY-MM-DD)" under the same bracket tag suppresses it — only when
+  exactly one open carries that tag+date (sibling guard). Check 11
+  flagged m05 "Oct 3 dinner" stale after a page rewrite changed the
+  wording to "Oct 3 Navio dinner" — same fact, same home, contiguous
+  phrase broken. Fix: term-wise fallback requiring every query token
+  on one line at word boundaries (scattered tokens and substrings like
+  "oct" in "doctor" still flag; regex-shaped queries skip the
+  fallback). Neon Stage 2 review (agy, stateless) returned CHANGES
+  with three High false-negative findings on the first cut; all folded
+  before commit. New regression test
+  tests/test_memory_audit_retired_open_and_termwise.sh (fails on HEAD,
+  passes patched). Validation: bash -n clean; shell tests 7/7;
+  leakage-audit CLEAN 114/114 (5 skipped); adversarial-run 74/74;
+  real-tree re-audit: check 4 back to the three carried threads,
+  check 11 clean (53/53 live homes). Retrieval metrics unchanged
+  (audit-only change; Sunday trajectory will confirm).
+
 - 2026-12-23 (night): eleventh iteration — c98178 segment-decode port
   gap. The day's c98178 work landed in muse-leakage-guard (PR #1:
   interior-padding base64 segment decode, corpus 64→74, parity

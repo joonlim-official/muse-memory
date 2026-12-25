@@ -116,6 +116,35 @@ say ""
 say "## 4. open threads older than 30 days"
 stale=0
 if [ -f "$MEM/trace/trace.md" ]; then
+  # Retired opens: a later closed/superseded entry that names the open
+  # entry as "(open YYYY-MM-DD)" retires it (2026-12-13 convention, e.g.
+  # the Moen Flo thread closed Dec 6 and retired Dec 13). Without this,
+  # the original `open` entry flags forever once it crosses 30 days even
+  # though the thread resolved — a false positive that trains the reader
+  # to ignore §4 (2026-12-24: Moen re-flagged 18 days after closing).
+  # Keyed by bracket tag + date so an unrelated same-date open still flags.
+  # Explicit cue required ("retired ... (open DATE)") so incidental prose
+  # mentioning an open date on a closed line cannot retire a live thread;
+  # every occurrence on the line counts (Neon review 2026-12-24).
+  retired=""
+  while IFS= read -r cline; do
+    ctag="$(printf '%s' "$cline" | sed -nE 's/^- \[([^]]+)\].*/\1/p')"
+    [ -n "$ctag" ] || continue
+    for rdate in $(printf '%s' "$cline" | grep -oiE 'retired[^()]*\(open [0-9]{4}-[0-9]{2}-[0-9]{2}\)' | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true); do
+      retired="${retired}${ctag}|${rdate}
+"
+    done
+  done < <(sed 's/`[^`]*`//g' "$MEM/trace/trace.md" | grep -E '^- \[[^]]+\] (closed|superseded) \|' || true)
+  # Sibling guard: tag+date suppression only when exactly one open entry
+  # carries that key — otherwise it could silently retire a live sibling
+  # thread opened the same day under the same tag (Neon review 2026-12-24).
+  open_keys=""
+  while IFS= read -r oline; do
+    od="$(printf '%s' "$oline" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | tail -1)"
+    otag="$(printf '%s' "$oline" | sed -nE 's/^- \[([^]]+)\].*/\1/p')"
+    [ -n "$otag" ] && [ -n "$od" ] && open_keys="${open_keys}${otag}|${od}
+"
+  done < <(sed 's/`[^`]*`//g' "$MEM/trace/trace.md" | grep -E '^- \[[^]]+\] open \|' || true)
   while IFS= read -r line; do
     d="$(printf '%s' "$line" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | tail -1)"
     if [ -n "$d" ] && [[ "$d" < "$CUTOFF" ]]; then
@@ -131,6 +160,12 @@ if [ -f "$MEM/trace/trace.md" ]; then
       case "$status" in
         closed|superseded|\[x\]*) continue ;;
       esac
+      tag="$(printf '%s' "$line" | sed -nE 's/^- \[([^]]+)\].*/\1/p')"
+      if [ -n "$tag" ] \
+        && printf '%s' "$retired" | grep -qxF -- "$tag|$d" \
+        && [ "$(printf '%s' "$open_keys" | grep -cxF -- "$tag|$d" || true)" -eq 1 ]; then
+        continue
+      fi
       flag "stale open thread (src date $d): $(printf '%s' "$line" | cut -c1-100)"
       stale=1
     fi
@@ -386,7 +421,25 @@ for r in recs:
             stale.append("%s|cannot read expected home: %s" % (qid, frag))
             continue
         if not rx.search(text):
-            stale.append("%s|expected home no longer contains the query terms: %s" % (qid, frag))
+            # Term-wise fallback: retrieval is term-based, so a home that
+            # still carries every query token on one line is live even
+            # when a rewrite broke the contiguous phrase (2026-12-24:
+            # m05 "Oct 3 dinner" vs the page's "Oct 3 Navio dinner").
+            # Same-line + word boundaries, so scattered/unrelated tokens
+            # or substrings ("oct" in "doctor", "3" in "2023") cannot
+            # pass a home whose fact moved (Neon review 2026-12-24).
+            # Skipped for regex-shaped queries; whitespace tokenization
+            # keeps Unicode and identifier symbols (C++, @handles) whole.
+            if re.search(r"[\\^$*+?{}\[\]|()]", query):
+                stale.append("%s|expected home no longer contains the query terms: %s" % (qid, frag))
+            else:
+                tokens = [t.strip(".,;:!?()[]\"'") for t in query.split()]
+                tokens = [t for t in tokens if any(c.isalnum() for c in t)]
+                def _live(line):
+                    return all(re.search(r"(?<!\w)" + re.escape(t) + r"(?!\w)",
+                                         line, re.IGNORECASE) for t in tokens)
+                if not tokens or not any(_live(l) for l in text.splitlines()):
+                    stale.append("%s|expected home no longer contains the query terms: %s" % (qid, frag))
 for s in stale:
     print("STALE|" + s)
 print("CHECKED|%d" % len(recs))

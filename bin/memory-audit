@@ -480,6 +480,16 @@ for area in people groups topics locations meetings; do
     bn="$(basename "$f")"
     [ "$bn" = "INDEX.md" ] && continue
     case "$bn" in *_INDEX.md) continue ;; esac
+    # Runtime connection stubs (connection-<uuid>.md with a
+    # connection_identity front-matter key) are identity records the
+    # runtime mints per connected person, not curated pages: the person's
+    # facts live on their named page, and indexing the stub would route
+    # agents to an empty duplicate (first seen 2026-12-28). A
+    # connection-*.md WITHOUT that key is still audited as curated.
+    case "$bn" in
+      connection-*.md)
+        head -15 "$f" | grep -q '^connection_identity:' && continue ;;
+    esac
     grep -q "$bn" "$idx" || printf 'orphan|%s|%s\n' "$area" "$bn" >> "$orphan_tmp"
     head -15 "$f" | grep -qE '^(title|display_name|name):' \
       || grep -q '^# ' "$f" \

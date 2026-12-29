@@ -148,6 +148,25 @@ full completion — nothing stalls silently and nothing is dropped:
 - Keep the schedule, thresholds, and cap in the cron body (see
   `references/cron-templates.md`, Job 5), not in this skill.
 
+### 7. Context-window management
+
+Memory also governs the live context window: loaded memory/context
+that turns out irrelevant to the current scope is summarized and
+taken out of the window, not carried until compaction.
+
+- Declare scope (task, entities, time window) before loading;
+  index-pointer first, load only scope-matching files/claims.
+  Mechanical turns use the smallest useful search and targeted
+  reads instead of full listings.
+- Verdict every loaded block: relevant (keep), stub (summarize to
+  one line + source pointer), or evict (stub + never re-load
+  without a new scope match). Checkpoints carry stubs only.
+- Succession to a fresh session, resuming from checkpoint alone,
+  is the eviction mechanism where the runtime cannot evict
+  per-block; measure wasted tokens (irrelevant-after-turn share)
+  so eviction is auditable, not vibes.
+- Full module in `references/context-window-management.md`.
+
 ## Output Contract
 - Memory root contains: a thin-router `MEMORY.md` (identity + pointers —
   never a fact store), personalization notes, `people/`, `groups/`,

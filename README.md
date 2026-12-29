@@ -70,6 +70,7 @@ Fill in `MEMORY.md` and `personalization.md`, then schedule the daily collect jo
 ## Optional components
 
 - **Notion two-way sync** (`bin/memory-notion-sync`) — Notion hosts an editable page tree; markdown stays canonical; simultaneous edits become preserved conflicts, never overwrites. Stdlib-only Python, fully tested against a fake transport.
+- **Context-window management** (`references/context-window-management.md`, SKILL.md §7) — relevance-scoped memory loading and summarize-and-evict for the live context window: declare scope, gate loads, verdict blocks relevant/stub/evict, measure wasted tokens. Memory governs what occupies the window, not only what is stored.
 - **Feed personalization** — grounds the assistant's feed prompt in the durable profile and interests, so every post states concretely why it matters to the user. Playbook: `references/feed-personalization.md`.
 
 ## Layout
